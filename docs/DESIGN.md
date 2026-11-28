@@ -60,6 +60,10 @@ The base rate is 60000 / wpm ms per word, multiplied by:
 
 The focus letter (ORP) sits about a third of the way into the word (index 0, 1, 2, 3 or 4 by length, ignoring leading punctuation). It is drawn in mint at a fixed screen position, with guide ticks.
 
+**Focus point.** The focus letter sits about a third of the way into a word, so a typical word's middle lies to its right. Average running-text word length is about 4.7 letters in English and 5.28 in Russian. Modelling the word-length distribution against the focus-letter rule (including trailing punctuation) puts a word's middle on average 0.61 characters (English) and 0.77 characters (Russian) right of the focus letter. The fixed focus point is therefore placed that far left of centre (0.34 em for English, 0.45 em for Russian, from the document's dominant script), so an average word appears centred. The point stays fixed between words. On sample text this cut the Russian words' average distance from centre by 32% (40.5 → 27.4 px at 60 px type) and English slightly (18.8 → 18.1 px).
+
+**Long words** are never clipped. If a word doesn't fit around the focus point, it shifts sideways into the free space, and the guide ticks follow the letter. Only a word wider than the whole area is shrunk, and only that word. It re-fits on every resize.
+
 The default is 450 wpm, the top of the range where studies found no comprehension loss compared with normal reading. Readers can change it in 25 wpm steps (100–1000). The choice is remembered per browser, and separately inside Claude Desktop.
 
 ## 6. Hooking up to LLMs

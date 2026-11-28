@@ -17,9 +17,10 @@ function setWord(w, h) {
   wp.textContent = pv.c[pv.k] || '';
   wr.textContent = pv.c.slice(pv.k + 1).join('');
   wordEl.classList.toggle('head', !!h);
-  A.fitWord(wordEl);
+  A.fitWord(wordEl, anchor);
 }
-if (window.ResizeObserver) new ResizeObserver(() => A.fitWord(wordEl)).observe(stage);
+let anchor = A.ANCHOR.en;
+if (window.ResizeObserver) new ResizeObserver(() => A.fitWord(wordEl, anchor)).observe(stage);
 function blockNode(it) {
   if (it.kind === 'code') { const pre = document.createElement('pre'); pre.textContent = it.text; return pre; }
   const t = document.createElement('table');
@@ -79,7 +80,7 @@ function feed(next, isFinal) {
   if (isFinal) final = true;
   const nextItems = A.parse(A.safe(text, isFinal));
   if (nextItems.length !== items.length || isFinal) {
-    items = nextItems; renderCtx(); reader.update(items, isFinal);
+    items = nextItems; if (items.length < 300 || isFinal) anchor = A.anchorFor(items); renderCtx(); reader.update(items, isFinal);
   }
   if (!started && items.length) { started = true; reader.play(); }
 }

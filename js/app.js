@@ -62,9 +62,10 @@
     wp.textContent = pv.c[pv.k] || '';
     wr.textContent = pv.c.slice(pv.k + 1).join('');
     wordEl.classList.toggle('head', !!h);
-    A.fitWord(wordEl);
+    A.fitWord(wordEl, anchor);
   }
-  if (window.ResizeObserver) { var wordRO = new ResizeObserver(function () { A.fitWord(wordEl); }); wordRO.observe(stage); }
+  var anchor = A.ANCHOR.en;
+  if (window.ResizeObserver) { var wordRO = new ResizeObserver(function () { A.fitWord(wordEl, anchor); }); wordRO.observe(stage); }
   function blockNode(it) {
     if (it.kind === 'code') {
       var pre = document.createElement('pre'), code = document.createElement('code');
@@ -178,6 +179,7 @@
     doc = { title: title, libId: rec ? rec.id : '', pages: rec && rec.pages || null, streaming: false };
     store.set('absorber.last', rec ? rec.id : '');
     docItems = items; lastSaved = -1;
+    anchor = A.anchorFor(items);
     $('docTitle').textContent = title;
     rendered = 0; renderContext(items);
     var start = 0;
@@ -215,7 +217,7 @@
         text += t;
         if (my !== streamId) return;
         var items = A.parse(A.safe(text, false));
-        if (items.length !== docItems.length) { docItems = items; renderContext(items); reader.update(items, false); }
+        if (items.length !== docItems.length) { docItems = items; if (items.length < 300) anchor = A.anchorFor(items); renderContext(items); reader.update(items, false); }
       },
       end: function () {
         if (my !== streamId) return text;

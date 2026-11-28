@@ -2,13 +2,13 @@
 VOICE: a precise instrument — quiet chrome, the word is the only loud thing.
 IDEA: a tachistoscope: one lit window in a dark housing, the page around it is paper.
 PICTURE: the black reading stage with the mint-marked pivot letter and guide ticks.
-COLOUR and TYPE: black and white plus one mint #b8f5d0; Space Grotesk for chrome, Inter for words.
+COLOUR and TYPE: black and white plus one vivid green #22e36b; Space Grotesk for chrome, Inter for words.
 LAYOUT: stage, controls and scrubber on top (left on wide screens), full text below (right).
 */
 :root{color-scheme:light dark;
   --bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#0b0b0b,#f2f2f2);--muted:light-dark(#5d5d5d,#a3a3a3);
   --line:light-dark(#e4e4e4,#262626);--soft:light-dark(#f4f4f4,#161616);
-  --mint:#b8f5d0;--mintInk:#0b0b0b;--hl:light-dark(#b8f5d0,#1f4a33);
+  --mint:#22e36b;--mintInk:#0b0b0b;--hl:light-dark(#8ef0b0,#11642f);
   --stage:#0b0b0b;--stageInk:#f5f5f5;--stage2:#161616;
   --ws:clamp(34px,9vw,60px)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}

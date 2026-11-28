@@ -10,17 +10,20 @@
   };
   var BASES = { anthropic: 'https://api.anthropic.com', openai: 'https://api.openai.com/v1' };
   var DEF = { provider: 'anthropic', base: BASES.anthropic, model: 'claude-sonnet-5-5', key: '', remember: false,
-    shape: true, blockMode: 'hold', rewind: true, wpm: 350, size: 'm',
+    shape: true, blockMode: 'hold', rewind: true, wpm: 450, size: 'm',
     bridge: 'http://127.0.0.1:7717', bridgeOn: false, autoplayFeed: true };
   var S = Object.assign({}, DEF, store.get('absorber.settings', {}));
+  // v0.3 raised the default speed from 350 to 450 wpm; move people who never changed it.
+  if (!S.v3) { if (S.wpm === 350) S.wpm = 450; S.v3 = true; }
   function saveSettings() { var c = Object.assign({}, S); if (!c.remember) c.key = ''; store.set('absorber.settings', c); }
 
   var DEMO = [
     '# How AI Absorber reads',
-    'Prose arrives one word at a time. Your eyes stay on the mint letter, so there is no scanning back and forth. Commas and full stops get a short pause, and long words stay on screen a little longer.',
+    'Prose arrives one word at a time. Your eyes stay on the green letter, so there is no scanning back and forth. Commas and full stops get a short pause, and long words stay on screen a little longer.',
     'Missed something? Tap the back button or press the left arrow to jump to the start of the sentence. Press it again to go one sentence further back. When you pause and resume, the reader replays the sentence you were in.',
+    'Too slow or too fast? Use the plus and minus buttons, or the up and down arrow keys. Each step is 25 words per minute, and your speed is remembered.',
     'Code is different. Reading a function one word at a time is useless, so the whole block appears at once:',
-    '```js\nconst reader = new Absorber.Reader({ wpm: 350 });\nreader.load(Absorber.parse(markdown));\nreader.play();\n```',
+    '```js\nconst reader = new Absorber.Reader({ wpm: 450 });\nreader.load(Absorber.parse(markdown));\nreader.play();\n```',
     'Tables are treated the same way. Here are the keys you can use:',
     '| Key | Action |\n|---|---|\n| Space | Play or pause |\n| ← / → | Previous or next sentence |\n| Shift + ← / → | One word back or forward |\n| ↑ / ↓ | Faster or slower |\n| Enter | Continue after a block |',
     'The full text sits alongside. Tap any word in it to jump there. You can paste an email or a Teams thread, open a PDF, EPUB or Word file, or ask a model and read the answer while it is still being written.'

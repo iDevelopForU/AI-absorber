@@ -60,7 +60,7 @@ The base rate is 60000 / wpm ms per word, multiplied by:
 
 The focus letter (ORP) sits about a third of the way into the word (index 0, 1, 2, 3 or 4 by length, ignoring leading punctuation). It is drawn in mint at a fixed screen position, with guide ticks.
 
-The default is 350 wpm, the upper end of where research shows no comprehension loss.
+The default is 450 wpm, the top of the range where studies found no comprehension loss compared with normal reading. Readers can change it in 25 wpm steps (100–1000). The choice is remembered per browser, and separately inside Claude Desktop.
 
 ## 6. Hooking up to LLMs
 

@@ -1,107 +1,117 @@
 # AI Absorber
 
-An open-source speed reader for AI answers and everything else you read on a screen.
+An open-source speed reader for AI output, and for everything else you read on a screen.
 
-**Try it: https://idevelopforu.github.io/AI-absorber/**
+**Try it now: https://idevelopforu.github.io/AI-absorber/**
 
-Prose is shown one word at a time (RSVP) with the eye's focus letter fixed in place, so you read without scanning. **Code blocks and tables are never split into words**. They appear whole, and the reader waits for you. Live answers from an LLM are read *while they stream*.
+Prose flashes one word at a time (RSVP), with the eye's focus letter fixed in place in green, so you read without moving your eyes. **Code blocks and tables are never split into words.** They appear whole, and the reader waits for you. Answers from Claude Code, Claude Desktop and OpenCode can be read *as they are written*.
 
-- **Claude Code, Claude Desktop and OpenCode**: read their output live, in a window that floats over your terminal or chat. See [Use it with your AI tools](#use-it-with-your-ai-tools).
-- **Ask AI**: stream answers from Claude or any OpenAI-compatible endpoint (OpenAI, OpenRouter, Groq, Ollama, LM Studio).
-- **Paste**: emails, Teams or Slack threads, web pages. Rich paste keeps tables. You can choose to drop quoted replies and signatures.
-- **Open files**: `.txt` `.md` `.html` `.eml` `.pdf` `.epub` `.docx`, or drag and drop.
-- **Go back**: back a sentence (button, ← or swipe right), back a word (Shift + ←), drag the progress bar, or tap any word in the full-text pane. When you resume after a pause, the reader replays the sentence you were in.
-- **Books**: your place in each opened file is remembered in your browser.
-- No build step, no server, no account and no tracking. It is plain HTML, CSS and JavaScript.
+![The reader: one word at a time on the left, the full text on the right](docs/screenshots/reader.png)
 
-## Run it
+| Code and tables appear whole | Live feed from your coding agents |
+|---|---|
+| ![A table shown whole, waiting for Continue](docs/screenshots/table-block.png) | ![Messages from Claude Code and OpenCode arriving in the reader](docs/screenshots/live-feed.png) |
 
-**Option 1: Use the hosted copy** at https://idevelopforu.github.io/AI-absorber/, or host your own: fork this repo, then go to Settings → Pages → Deploy from branch → `main` / root. Your copy goes live at `https://<you>.github.io/ai-absorber/`. On a phone, use your browser's "Add to Home Screen".
-
-**Option 2: Locally.** Download the zip and open `index.html`, or serve the folder:
-
-```bash
-python3 -m http.server 8000   # then open http://localhost:8000
-```
-
-PDF, EPUB and Word support loads [pdf.js](https://mozilla.github.io/pdf.js/), [JSZip](https://stuk.github.io/jszip/) and [mammoth](https://github.com/mwilliamson/mammoth.js) from cdnjs the first time you open one of those files.
-
-## Use it with your AI tools
-
-| Tool | How | Live? |
+| Inside Claude Desktop (`speed_read`) | Float over your other windows | On a phone |
 |---|---|---|
-| **Claude Code** (terminal, and the desktop app's Code tab) | Run the bridge. It reads session transcripts. No setup needed. | Each message as it is written |
-| **OpenCode** | Run the bridge, plus the plugin (or attach to `opencode serve`) | Word by word, as it streams |
-| **Claude Desktop / claude.ai chats** | MCP App: the reader appears *inside* the conversation | Word by word, as Claude writes |
-| Anything else | `ai-absorber send`, or POST to the bridge | — |
+| ![The speed reader inside a Claude Desktop conversation](docs/screenshots/claude-desktop.png) | ![The small always-on-top reader window](docs/screenshots/float.png) | ![The reader on a phone](docs/screenshots/phone.png) |
 
-### 1. Start the bridge
+## What it does
 
-Needs Node 18 or newer. The bridge listens only on your machine (`127.0.0.1:7717`).
+- **Claude Code, Claude Desktop and OpenCode**: read their output live, in a window that floats over your terminal or chat.
+- **Paste** emails, Teams or Slack threads and web pages. Pasted tables stay as tables, and you can drop quoted replies and signatures.
+- **Open files**: `.txt` `.md` `.html` `.eml` `.pdf` `.epub` `.docx`, or drag them onto the page. It remembers your place in each file.
+- **Ask AI**: stream answers from Claude or any OpenAI-compatible model (OpenAI, OpenRouter, Ollama, LM Studio).
+- **Go back easily**: back a sentence (button, ← or swipe right), back a word (Shift + ←), drag the progress bar, or tap any word in the full text. When you resume after a pause, the reader replays the sentence you were in.
+- No account and no tracking. Everything runs in your browser or on your own machine.
 
-```bash
-npx github:iDevelopForU/AI-absorber
-```
+## Install
 
-This opens the reader at http://127.0.0.1:7717 with a **Live** badge. New output from your tools flows in and plays automatically. **Latest** jumps to the newest message.
+There are three parts. Use whichever you need.
 
-**Float it on top:** click **Float** (Chrome or Edge on a computer). The reader moves into a small always-on-top window you can park over your terminal, Claude Desktop or your editor. Close that window to dock it back.
+| Part | What it gives you | Mac | Windows | Linux |
+|---|---|---|---|---|
+| **Web app** | The reader, paste, files, Ask AI | ✓ | ✓ | ✓ |
+| **Claude Desktop extension** | The reader inside Claude Desktop chats | ✓ | ✓ | No official Claude Desktop for Linux |
+| **Bridge** | A live feed from Claude Code and OpenCode, plus the floating window | ✓ | ✓ | ✓ |
 
-You can also use the hosted page with your bridge: in Settings, under *Live feed*, click **Connect**.
+### 1. Web app (nothing to install)
 
-### 2. Claude Code
+Open **https://idevelopforu.github.io/AI-absorber/** in any browser. On a phone, use *Share → Add to Home Screen* so it opens like an app.
 
-Nothing to install. The bridge watches `~/.claude/projects/` (or `CLAUDE_CONFIG_DIR`) and shows Claude's text replies. It leaves out tool calls, thinking and old history. It doesn't show subagent output unless you start it with `--subagents`. Sessions started in the desktop app's Code tab use the same files.
+### 2. Claude Desktop extension
 
-Optional: add a `Stop` hook so the final answer of each turn is always delivered, even with the watcher off. Merge [integrations/claude-code/settings.json](integrations/claude-code/settings.json) into `~/.claude/settings.json`, or print it with `npx github:iDevelopForU/AI-absorber hook-config`. Duplicate messages are filtered out.
+1. Download **[ai-absorber.mcpb](https://github.com/iDevelopForU/AI-absorber/releases/latest/download/ai-absorber.mcpb)** (from the [latest release](https://github.com/iDevelopForU/AI-absorber/releases/latest)).
+2. Install it in Claude Desktop:
+   - **Mac:** double-click the file. Claude Desktop opens and shows an **Install** button.
+   - **Windows:** open Claude's **Settings → Extensions** (in newer versions, **Settings → Desktop app → Manage** next to Extensions). Click **Advanced settings → Install Extension…** and pick the file. You can also drag the file into the Settings window. Double-clicking often doesn't work on Windows, because the Store version of Claude doesn't register itself for `.mcpb` files.
+3. Make sure **AI Absorber speed reader** is switched on, then start a **new** chat.
+4. Ask: *"Use speed_read to explain how HTTPS works."* Choose **Always allow** when asked.
 
-### 3. OpenCode
+To get every longer answer this way, add this to Claude's **Settings → Profile → personal preferences**: *"Deliver answers longer than a few sentences with the speed_read tool."*
 
-**Plugin (recommended):** copy [integrations/opencode/ai-absorber.js](integrations/opencode/ai-absorber.js) to `~/.config/opencode/plugins/` (all projects) or `.opencode/plugins/` (one project). OpenCode's text then streams into the reader word by word. If the bridge isn't running, the plugin does nothing.
+It uses the Node.js built into Claude Desktop, so you don't need to install anything else.
 
-**Or attach** to a running OpenCode server instead:
+### 3. Bridge (Claude Code and OpenCode)
 
-```bash
-opencode serve --port 4096
-npx github:iDevelopForU/AI-absorber --opencode http://127.0.0.1:4096
-```
+You need **Node.js 18 or newer**:
 
-The plugin uses OpenCode's v1 plugin format (`event` hook). OpenCode v2 changed the plugin API, and v2 is untested.
+| System | Install Node.js |
+|---|---|
+| Mac | `brew install node`, or the installer from [nodejs.org](https://nodejs.org) |
+| Windows | `winget install OpenJS.NodeJS.LTS`, or the installer from [nodejs.org](https://nodejs.org) |
+| Linux | your package manager (e.g. `sudo apt install nodejs npm`), or [nvm](https://github.com/nvm-sh/nvm) |
 
-### 4. Claude Desktop (and claude.ai)
-
-The [MCP server](mcp/) gives Claude a `speed_read` tool. Its result is the reader itself, rendered inside the conversation, and the text streams in *while Claude writes it*. It has Float (picture-in-picture) and Full screen buttons where the app supports them.
-
-```bash
-git clone https://github.com/iDevelopForU/AI-absorber && cd AI-absorber/mcp && npm install
-```
-
-Add it to Claude Desktop's config (Settings → Developer → Edit Config):
-
-```json
-{
-  "mcpServers": {
-    "ai-absorber": { "command": "node", "args": ["/full/path/to/AI-absorber/mcp/server.mjs"] }
-  }
-}
-```
-
-Restart Claude Desktop, then ask "speed-read this" or "answer with speed_read". To make it the default, add this to your personal preferences or a project's instructions: *"Deliver answers longer than a few sentences with the speed_read tool."* If the bridge is running, these answers also appear in the floating reader.
-
-Claude Code doesn't render MCP Apps, which is why Claude Code uses the bridge.
-
-### Send anything
+Then start the bridge in a terminal and leave it running:
 
 ```bash
-pbpaste | npx github:iDevelopForU/AI-absorber send --title "Clipboard"
-curl -X POST 127.0.0.1:7717/feed -H 'content-type: application/json' -d '{"title":"Build log","text":"..."}'
+npx -y github:iDevelopForU/AI-absorber
 ```
 
-Streaming API: POST `{"id":"x","delta":"more text"}` to `/feed` repeatedly, then `{"id":"x","end":true}`.
+It opens the reader at **http://127.0.0.1:7717** with a green **Live** badge. Click **Float** (Chrome or Edge on a computer) to get a small window that stays on top of everything else.
 
-## Connect a model
+- **Claude Code** needs no setup. The bridge reads Claude Code's session files and shows each reply as Claude writes it. It leaves out tool calls, thinking and old history. Optional extra: add the [Stop hook](integrations/claude-code/settings.json) to `~/.claude/settings.json` (Windows: `%USERPROFILE%\.claude\settings.json`) so each turn's final answer always arrives.
+- **OpenCode**: copy [integrations/opencode/ai-absorber.js](integrations/opencode/ai-absorber.js) into `~/.config/opencode/plugins/` (Windows: `%USERPROFILE%\.config\opencode\plugins\`) to stream word by word. Or run `opencode serve --port 4096` and start the bridge with `--opencode http://127.0.0.1:4096`. The plugin uses OpenCode's v1 plugin format.
+- **Anything else**: `echo "some text" | npx -y github:iDevelopForU/AI-absorber send`
 
-Open **Settings**:
+**Updating the bridge.** npx caches the version it downloaded. To get a newer one, clear that cache and run the start command again:
+
+| System | Clear the npx cache |
+|---|---|
+| Mac / Linux | `rm -rf ~/.npm/_npx` |
+| Windows (PowerShell) | `Remove-Item -Recurse -Force "$env:LOCALAPPDATA\npm-cache\_npx"` |
+
+If PowerShell says *running scripts is disabled*, type `npx.cmd` instead of `npx`.
+
+## Reading speed
+
+The default is **450 words per minute**. Studies found reading at up to about that speed in this style is understood about as well as normal reading. Change it any time:
+
+| Where | Faster | Slower |
+|---|---|---|
+| Buttons | **+** | **−** |
+| Keyboard | **↑** | **↓** |
+
+Each step is 25 wpm, from 100 to 1000. Your speed is remembered: in the browser for the web app, and separately for the Claude Desktop reader.
+
+The time per word isn't fixed. Full stops pause for about twice as long and commas a bit longer, and long words, numbers and the first word of a paragraph get extra time. So 450 wpm feels smoother than the number suggests. If you start missing words, take it down 50 and use ← freely.
+
+## Keys
+
+| Key | Action |
+|---|---|
+| Space | Play / pause |
+| ← / → | Previous / next sentence |
+| Shift + ← / → | One word back / forward |
+| ↑ / ↓ | Faster / slower |
+| Enter | Continue after a code block or table |
+| Esc | Close panels |
+
+On a phone, tap the reader to play or pause, and swipe right to go back a sentence.
+
+## Ask AI: connect a model
+
+Open **Settings** in the web app:
 
 | Provider | Endpoint | Key |
 |---|---|---|
@@ -111,47 +121,25 @@ Open **Settings**:
 | Ollama (local) | `http://localhost:11434/v1` | none |
 | LM Studio (local) | `http://localhost:1234/v1` | none |
 
-Your key stays in your browser. It is sent only to the endpoint you set, and it is saved only if you tick "Remember". For Ollama, allow the page's origin, for example `OLLAMA_ORIGINS=* ollama serve`.
+Your key stays in your browser and is sent only to the endpoint you set. It's saved only if you tick *Remember*. For Ollama, allow the page's origin, for example `OLLAMA_ORIGINS=* ollama serve`.
 
-"Ask the model to write for speed reading" adds a short system prompt that asks for plain sentences, with code and tables in markdown blocks.
-
-## Keys
-
-| Key | Action |
-|---|---|
-| Space | Play / pause |
-| ← / → | Previous / next sentence |
-| Shift + ← / → | One word back / forward |
-| ↑ / ↓ | Faster / slower (25 wpm steps) |
-| Enter | Continue after a code block or table |
-| Esc | Close panels |
-
-## Feeding it from other tools
-
-The page has a small API:
+## For developers
 
 ```js
-Absorber.app.read(text, title);            // load and play text
-const s = Absorber.app.stream('My answer'); // live stream
+Absorber.app.read(text, title);             // load and play text
+const s = Absorber.app.stream('My answer');  // live stream
 s.push('chunk of text'); s.end();
 window.postMessage({ type: 'absorber:read', text, title }, '*');
 ```
 
-See [docs/DESIGN.md](docs/DESIGN.md) for how it works and the roadmap.
-
-## Project layout
+Bridge API: `POST /feed` with `{"title","text"}`, or stream with `{"id","delta"}` … `{"id","end":true}`. The browser reads it from `GET /events` (SSE).
 
 ```
-index.html        UI shell
-css/app.css       styles
-js/parse.js       markdown → words + blocks (stream-safe)
-js/reader.js      RSVP timing and navigation engine
-js/import.js      files, email and rich paste → text
-js/llm.js         streaming from Anthropic / OpenAI-compatible APIs
-js/app.js         UI wiring, live feed, floating window
-bridge/           local bridge (Node, no dependencies)
-integrations/     OpenCode plugin, Claude Code hook config
-mcp/              MCP App for Claude Desktop / claude.ai (npm run build → dist/reader.html)
+index.html, css/, js/   the web app (no build step)
+bridge/                 local bridge (Node, no dependencies)
+integrations/           OpenCode plugin, Claude Code hook config
+mcp/                    Claude Desktop extension (npm run build, npm run pack)
+docs/DESIGN.md          how it works and why
 ```
 
 ## Licence

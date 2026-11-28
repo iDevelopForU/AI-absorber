@@ -19,7 +19,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 
 /* ---------------- CLI ---------------- */
 const argv = process.argv.slice(2);

@@ -20,7 +20,7 @@
     this.items = []; this.i = 0; this.timer = 0;
     this.playing = false; this.waiting = false; this.atBlock = false;
     this.done = true; this.userPaused = false;
-    this.wpm = 350; this.blockMode = 'hold'; this.rewind = true;
+    this.wpm = 450; this.blockMode = 'hold'; this.rewind = true;
     Object.assign(this, o || {});
   }
   var R = Reader.prototype;

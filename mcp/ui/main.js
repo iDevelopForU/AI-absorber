@@ -8,8 +8,8 @@ const stage = $('stage'), wordEl = $('word'), [wl, wp, wr] = wordEl.children;
 const blockEl = $('block'), ctx = $('ctx'), scrub = $('scrub'), hint = $('hint');
 
 let text = '', items = [], spans = [], paras = {}, rendered = 0, lastOn = null, lastShown = null, started = false, final = false;
-let wpm = 350;
-try { wpm = +localStorage.getItem('absorber.wpm') || 350; } catch {}
+let wpm = 450;
+try { wpm = +localStorage.getItem('absorber.wpm2') || 450; } catch {}
 
 function setWord(w, h) {
   const pv = A.pivot(w || '');
@@ -93,7 +93,7 @@ $('copy').onclick = (e) => {
   const t = lastShown.kind === 'code' ? lastShown.text : lastShown.rows.map((r) => r.join('\t')).join('\n');
   try { navigator.clipboard.writeText(t).then(() => { $('copy').textContent = 'Copied'; setTimeout(() => { $('copy').textContent = 'Copy'; }, 1200); }, () => {}); } catch {}
 };
-function setWpm(v) { wpm = Math.max(100, Math.min(1000, v)); reader.wpm = wpm; $('wpmOut').textContent = wpm; try { localStorage.setItem('absorber.wpm', wpm); } catch {} }
+function setWpm(v) { wpm = Math.max(100, Math.min(1000, v)); reader.wpm = wpm; $('wpmOut').textContent = wpm; try { localStorage.setItem('absorber.wpm2', wpm); } catch {} }
 $('slower').onclick = () => setWpm(wpm - 25);
 $('faster').onclick = () => setWpm(wpm + 25);
 setWpm(wpm);
@@ -120,7 +120,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ---------- host connection ---------- */
-const app = new App({ name: 'AI Absorber', version: '0.2.0' }, {}, { autoResize: true });
+const app = new App({ name: 'AI Absorber', version: '0.3.0' }, {}, { autoResize: true });
 
 function applyContext(c) {
   if (!c) return;

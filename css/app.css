@@ -13,6 +13,7 @@ LAYOUT: stage, controls and scrubber on top (left on wide screens), full text be
   --ws:clamp(34px,9vw,60px)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;display:flex;flex-direction:column}
 button,.btn,select,input,textarea{font:inherit;color:inherit}
@@ -124,3 +125,7 @@ textarea{resize:vertical;min-height:100px}
 @media (max-width:959px){ .context{height:44vh;padding-bottom:24px} }
 @media (max-width:420px){ .unit{display:none} .controls>button{width:46px} }
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+@media (max-width:600px){
+  #float{display:none}
+  .src{gap:6px}.src button,.src .btn{padding:0 11px}
+}

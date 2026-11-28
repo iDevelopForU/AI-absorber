@@ -2,7 +2,7 @@
 
 An open-source speed reader for AI answers and everything else you read on a screen.
 
-**Try it: https://idevelopforu.github.io/ai-absorber/**
+**Try it: https://idevelopforu.github.io/AI-absorber/**
 
 Prose is shown one word at a time (RSVP) with the eye's focus letter fixed in place, so you read without scanning. **Code blocks and tables are never split into words**. They appear whole, and the reader waits for you. Live answers from an LLM are read *while they stream*.
 
@@ -15,7 +15,7 @@ Prose is shown one word at a time (RSVP) with the eye's focus letter fixed in pl
 
 ## Run it
 
-**Option 1: Use the hosted copy** at https://idevelopforu.github.io/ai-absorber/, or host your own: fork this repo, then go to Settings → Pages → Deploy from branch → `main` / root. Your copy goes live at `https://<you>.github.io/ai-absorber/`. On a phone, use your browser's "Add to Home Screen".
+**Option 1: Use the hosted copy** at https://idevelopforu.github.io/AI-absorber/, or host your own: fork this repo, then go to Settings → Pages → Deploy from branch → `main` / root. Your copy goes live at `https://<you>.github.io/ai-absorber/`. On a phone, use your browser's "Add to Home Screen".
 
 **Option 2: Locally.** Download the zip and open `index.html`, or serve the folder:
 

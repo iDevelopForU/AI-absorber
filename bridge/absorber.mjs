@@ -343,7 +343,8 @@ const server = http.createServer(async (req, res) => {
     let p = decodeURIComponent(url.pathname);
     if (p === '/') p = '/index.html';
     const f = path.normalize(path.join(ROOT, p));
-    if (!f.startsWith(ROOT + path.sep) || /[\\/]\./.test(p) || /node_modules/.test(f)) { res.writeHead(404); return res.end(); }
+    // Check the requested path, not where the package lives (npx installs it under node_modules).
+    if (!f.startsWith(ROOT + path.sep) || /[\\/]\./.test(p) || /(^|[\\/])node_modules([\\/]|$)/.test(path.relative(ROOT, f))) { res.writeHead(404); return res.end(); }
     try {
       const data = await fsp.readFile(f);
       res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' });

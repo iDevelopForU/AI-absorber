@@ -1,6 +1,6 @@
 {
   "name": "ai-absorber",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Open-source RSVP speed reader for AI output: Claude Code, Claude Desktop, OpenCode, emails, PDFs and books.",
   "license": "MIT",
   "type": "module",

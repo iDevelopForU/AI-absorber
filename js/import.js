@@ -18,6 +18,7 @@
       document.head.appendChild(s);
     }));
   }
+  A.loadScript = load;
   function clean(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
 
   /* ---------- HTML → markdown-ish ---------- */
@@ -138,36 +139,6 @@
     return { title: subject, md: '# ' + subject + '\n\n' + (meta ? meta + '\n\n' : '') + body };
   };
 
-  /* ---------- PDF ---------- */
-  function pdf(file) {
-    return load(CDN.pdf).then(function () {
-      var lib = window.pdfjsLib;
-      lib.GlobalWorkerOptions.workerSrc = CDN.pdfWorker;
-      return file.arrayBuffer().then(function (buf) { return lib.getDocument({ data: new Uint8Array(buf) }).promise; });
-    }).then(function (doc) {
-      var pages = [], chain = Promise.resolve();
-      for (var n = 1; n <= doc.numPages; n++) (function (n) {
-        chain = chain.then(function () { return doc.getPage(n); }).then(function (pg) { return pg.getTextContent(); })
-          .then(function (tc) {
-            var s = '', lastY = null, lastH = 10, lastEnd = 0;
-            tc.items.forEach(function (it) {
-              if (!('str' in it) || it.str === '') return;
-              var x = it.transform[4], y = it.transform[5], h = it.height || lastH;
-              if (lastY !== null && Math.abs(y - lastY) > 0.5) {
-                if (Math.abs(lastY - y) > Math.max(h, lastH) * 1.7) s += '\n\n';
-                else if (/[A-Za-z]-$/.test(s) && /^[a-z]/.test(it.str)) s = s.slice(0, -1);
-                else s += ' ';
-              } else if (lastY !== null && x - lastEnd > 1 && !/\s$/.test(s) && !/^\s/.test(it.str)) s += ' ';
-              s += it.str;
-              lastY = y; lastH = h; lastEnd = x + (it.width || 0);
-            });
-            pages.push(s);
-          });
-      })(n);
-      return chain.then(function () { return pages.join('\n\n'); });
-    });
-  }
-
   /* ---------- EPUB ---------- */
   function norm(p) {
     var out = [];
@@ -212,12 +183,14 @@
     var ext = (file.name.split('.').pop() || '').toLowerCase();
     var title = file.name.replace(/\.[^.]+$/, '');
     var job;
-    if (ext === 'pdf') job = pdf(file).then(function (md) { return { title: title, md: md }; });
+    if (ext === 'pdf') job = (opt.bytes ? Promise.resolve(opt.bytes) : file.arrayBuffer()).then(function (buf) {
+      return A.pdfToMd(new Uint8Array(buf.slice ? buf.slice(0) : buf), { ocr: opt.ocr, onProgress: opt.onProgress });
+    }).then(function (r) { r.title = r.title || title; return r; });
     else if (ext === 'epub') job = epub(file).then(function (r) { return { title: r.title || title, md: r.md }; });
     else if (ext === 'docx') job = docx(file).then(function (md) { return { title: title, md: md }; });
     else if (ext === 'eml') job = file.text().then(A.emlToMd);
     else if (ext === 'html' || ext === 'htm') job = file.text().then(function (s) { return { title: title, md: A.htmlStringToMd(s) }; });
     else job = file.text().then(function (s) { return { title: title, md: s }; });
-    return job.then(function (r) { if (opt.trim) r.md = A.trimReplies(r.md); return r; });
+    return job.then(function (r) { r.kind = ext; if (opt.trim) r.md = A.trimReplies(r.md); return r; });
   };
 })(window.Absorber = window.Absorber || {});

@@ -20,7 +20,8 @@ Prose flashes one word at a time (RSVP), with the eye's focus letter fixed in pl
 
 - **Claude Code, Claude Desktop and OpenCode**: read their output live, in a window that floats over your terminal or chat.
 - **Paste** emails, Teams or Slack threads and web pages. Pasted tables stay as tables, and you can drop quoted replies and signatures.
-- **Open files**: `.txt` `.md` `.html` `.eml` `.pdf` `.epub` `.docx`, or drag them onto the page. It remembers your place in each file.
+- **Library and bookmarks**: open `.pdf` `.epub` `.docx` `.html` `.eml` `.txt` `.md` files (or drag them onto the page). Each one is kept in your Library with your place saved. Reopen the app and you're back at the sentence where you stopped, with the page and percentage shown. It recognises the same file even if you rename or move it.
+- **Accurate PDFs, including Russian**: headers, footers and page numbers are removed; words hyphenated across lines are joined; paragraphs and headings follow the page layout. Scanned pages are read with built-in **OCR (Russian + English)**.
 - **Ask AI**: stream answers from Claude or any OpenAI-compatible model (OpenAI, OpenRouter, Ollama, LM Studio).
 - **Go back easily**: back a sentence (button, ← or swipe right), back a word (Shift + ←), drag the progress bar, or tap any word in the full text. When you resume after a pause, the reader replays the sentence you were in.
 - No account and no tracking. Everything runs in your browser or on your own machine.
@@ -96,6 +97,19 @@ Each step is 25 wpm, from 100 to 1000. Your speed is remembered: in the browser 
 
 The time per word isn't fixed. Full stops pause for about twice as long and commas a bit longer, and long words, numbers and the first word of a paragraph get extra time. So 450 wpm feels smoother than the number suggests. If you start missing words, take it down 50 and use ← freely.
 
+## PDFs and the Library
+
+Open **Library** to add a file or continue one you've started. Each entry shows its progress and when you last read it.
+
+- **Bookmarks are automatic.** Your place is saved as you read, when you pause, and when you switch away. It's saved as the words you were on, not just a number, so it survives a re-read.
+- **PDF text** (in the Library):
+  - **Automatic** (default): uses the PDF's own text, and switches to OCR for pages that are scanned or whose text comes out garbled.
+  - **Always use OCR**: for difficult PDFs where the text looks wrong.
+  - **Never use OCR.**
+- **Re-read with OCR** on any PDF in the Library processes it again and keeps your bookmark.
+- OCR runs entirely in your browser ([Tesseract](https://tesseract-projectnaptha.github.io/), Russian + English). The first time downloads about 15 MB of language data, and it takes a few seconds per page.
+- The Library lives in this browser only. It isn't uploaded anywhere, so a different browser or device has its own.
+
 ## Keys
 
 | Key | Action |
@@ -135,7 +149,7 @@ window.postMessage({ type: 'absorber:read', text, title }, '*');
 Bridge API: `POST /feed` with `{"title","text"}`, or stream with `{"id","delta"}` … `{"id","end":true}`. The browser reads it from `GET /events` (SSE).
 
 ```
-index.html, css/, js/   the web app (no build step)
+index.html, css/, js/   the web app (no build step); js/pdf.js = PDF + OCR, js/library.js = Library
 bridge/                 local bridge (Node, no dependencies)
 integrations/           OpenCode plugin, Claude Code hook config
 mcp/                    Claude Desktop extension (npm run build, npm run pack)

@@ -120,7 +120,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ---------- host connection ---------- */
-const app = new App({ name: 'AI Absorber', version: '0.3.0' }, {}, { autoResize: true });
+const app = new App({ name: 'AI Absorber', version: '0.4.0' }, {}, { autoResize: true });
 
 function applyContext(c) {
   if (!c) return;

@@ -110,3 +110,28 @@ Keys never leave the browser except to the chosen endpoint, and they are stored 
 - Scanned PDFs have no text layer and need OCR.
 - PDF paragraph detection is heuristic (vertical gaps). Multi-column layouts may interleave.
 - Pages viewed inside the Claude app's preview cannot call outside APIs. Use GitHub Pages or run locally for live models.
+
+## 8. PDF accuracy and the Library
+
+**PDF extraction** (`js/pdf.js`, version-stamped by `PDF_VERSION`, so stored copies are re-read when it improves):
+
+1. PDF.js 3.11 is given its **character maps** (`cMapUrl`, packed) and **standard font data**. Without them, many Cyrillic and CJK PDFs decode wrongly.
+2. Every string is normalised: ligatures to letters (NFKC on U+FB00–FB06 only), then **NFC**, so `и + ◌̆` becomes `й`. Zero-width characters are dropped, and no-break spaces become spaces.
+3. **Lines** are rebuilt from glyph positions. A new line starts on a y-change of more than 0.45× the font height, or a jump back to the left. Word gaps are added when the horizontal gap is more than 0.12× the font height, instead of a fixed number of points.
+4. **Paragraphs** come from layout: a vertical gap of more than 1.45× the page's median line spacing, a first-line indent after sentence-ending punctuation, a short last line, a dialogue dash (`— `) or a bullet. A paragraph continues across pages unless the next page clearly starts a new one.
+5. **Headings**: lines at least 1.28× the body font size become `##`.
+6. **De-hyphenation for any script**: `\p{L}-` (or a soft hyphen) at the end of a line, followed by a lowercase letter `\p{Ll}`, is joined. So it works for `про-должается` as well as `exam-ple`.
+7. **Running headers, footers and page numbers** are removed. Lines in the top or bottom 8% of the page are compared, with digits normalised, and dropped if they repeat on 30% or more of pages. Bare page numbers (`5`, `— 5 —`, `стр. 5`, `5 / 120`) are dropped too.
+8. **Quality check per page**: under 25 characters means *empty* (a scan). Private-use or replacement characters, too few letters, or Latin-1 accents with no Cyrillic (cp1251 mis-decoded, such as `Ð`, `Ñ`) mean *garbled*.
+9. **OCR** for those pages, or for all pages when chosen: Tesseract.js 5 (`rus+eng`, LSTM, best_int models from jsdelivr). The page is rendered at about 2200 px on its long side. Tesseract's line and paragraph output goes through the same de-hyphenation. If the language files don't download within 2 minutes, it gives up and falls back to the PDF's own text.
+
+The parser now records, for each word, `o` (the offset of its source line in the text) and `n` (its word number within that line).
+
+**Library** (`js/library.js`, IndexedDB `absorber-library`):
+
+- **Identity** is the SHA-256 of the file's bytes, so a renamed or moved file finds its record and bookmark.
+- **Stored**: the extracted text, PDF page offsets, page count, OCR count, the extraction version, and the original PDF (up to 80 MB) for **Re-read with OCR**.
+- **Position** is `{ i, o, n, snip, pct }`. To restore it, the app first finds the exact `(o, n)` and checks the first word of `snip`. Otherwise it searches for the 5-word snippet nearest the saved percentage, and as a last resort uses the percentage alone. It then goes back to the start of that sentence.
+- It saves every 25 words, on pause, on Space, on hide or `pagehide`, before switching documents, and at the end.
+- When the app reopens, it restores the last library document (`absorber.last`) and shows the page, percentage and a **Start over** action.
+- Live AI output doesn't take over an open book. It's held, and a notice offers to switch to the live feed.

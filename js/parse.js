@@ -1,6 +1,7 @@
 /* AI Absorber — text model.
  * Turns markdown-ish text into a flat list of items:
- *   { t:'w', w, p, s, h }            one word (p = paragraph, s = sentence, h = heading level)
+ *   { t:'w', w, p, s, h, o, n }      one word (p = paragraph, s = sentence, h = heading level,
+ *                                    o = offset of its source line in the text, n = word number in that line)
  *   { t:'b', kind:'code', lang, text, p, s }
  *   { t:'b', kind:'table', rows, p, s }
  * The parse is prefix-stable: parsing a longer text never changes the items
@@ -11,7 +12,7 @@
   var FENCE = /^\s{0,3}(`{3,}|~{3,})\s*([\w+#.-]*)/;
   var TROW = /^\s*\|.*\|\s*$/;
   var TSEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
-  var END = /[.!?…]["'”’)\]]*$/;
+  var END = /[.!?…]["'”’»)\]]*$/;
 
   function closer(fence) {
     var ch = fence[0] === '`' ? '`' : '~';
@@ -36,17 +37,19 @@
 
   function parse(text) {
     var lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+    var offs = [], acc = 0;
+    for (var q = 0; q < lines.length; q++) { offs.push(acc); acc += lines[q].length + 1; }
     var items = [];
     var p = -1, s = -1, inPara = false, brk = false;
     function startPara() { p++; s++; inPara = true; brk = false; }
     function endPara() { inPara = false; }
-    function addWords(txt, h) {
-      var ws = txt.split(/\s+/);
+    function addWords(txt, h, o) {
+      var ws = txt.split(/\s+/), n = 0;
       for (var k = 0; k < ws.length; k++) {
         var w = ws[k];
         if (!w) continue;
         if (brk) { s++; brk = false; }
-        items.push({ t: 'w', w: w, p: p, s: s, h: h || 0 });
+        items.push({ t: 'w', w: w, p: p, s: s, h: h || 0, o: o, n: n++ });
         if (END.test(w)) brk = true;
       }
     }
@@ -55,11 +58,11 @@
       var line = lines[i], m;
 
       if ((m = line.match(FENCE))) {
-        var close = closer(m[1]), body = [];
+        var close = closer(m[1]), body = [], o0 = offs[i];
         i++;
         while (i < lines.length && !close.test(lines[i])) { body.push(lines[i]); i++; }
         endPara(); startPara();
-        items.push({ t: 'b', kind: 'code', lang: m[2] || '', text: body.join('\n'), p: p, s: s });
+        items.push({ t: 'b', kind: 'code', lang: m[2] || '', text: body.join('\n'), p: p, s: s, o: o0, n: 0 });
         endPara();
         continue;
       }
@@ -70,7 +73,7 @@
         if (j - i >= 2) {
           var rows = lines.slice(i, j).filter(function (l) { return !TSEP.test(l); }).map(cells);
           endPara(); startPara();
-          items.push({ t: 'b', kind: 'table', rows: rows, p: p, s: s });
+          items.push({ t: 'b', kind: 'table', rows: rows, p: p, s: s, o: offs[i], n: 0 });
           endPara();
           i = j - 1;
           continue;
@@ -80,7 +83,7 @@
       var t = line.trim();
       if (!t) { endPara(); continue; }
       if ((m = t.match(/^(#{1,6})\s+(.*)$/))) {
-        endPara(); startPara(); addWords(inline(m[2]), m[1].length); endPara();
+        endPara(); startPara(); addWords(inline(m[2]), m[1].length, offs[i]); endPara();
         continue;
       }
       if (/^([-*_]\s*){3,}$/.test(t)) { endPara(); continue; }
@@ -88,7 +91,7 @@
       while ((m = bodyText.match(/^>\s?(.*)$/))) bodyText = m[1];
       if ((m = bodyText.match(/^([-*+]|\d{1,3}[.)])\s+(.*)$/))) { bodyText = m[2]; list = true; }
       if (list || !inPara) { endPara(); startPara(); }
-      addWords(inline(bodyText));
+      addWords(inline(bodyText), 0, offs[i]);
     }
     return items;
   }

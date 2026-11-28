@@ -1,8 +1,8 @@
 /* AI Absorber — RSVP playback engine. No DOM: it calls onShow / onState / onEnd. */
 (function (A) {
   'use strict';
-  var END = /[.!?…]["'”’)\]]*$/;
-  var PAUSE = /[,;:—–]["'”’)\]]*$/;
+  var END = /[.!?…]["'”’»)\]]*$/;
+  var PAUSE = /[,;:—–]["'”’»)\]]*$/;
   var ALNUM = /[\p{L}\p{N}]/u;
 
   /* Optimal recognition point: which letter the eye should land on. */

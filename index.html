@@ -19,7 +19,7 @@
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 5h18v8h-2V7H5v10h6v2H3zM13 13h8v6h-8z"/></svg>Float
     </button>
     <button type="button" data-open="paste">Paste</button>
-    <label class="btn" for="file">Open file</label>
+    <button type="button" data-open="library">Library</button>
     <input id="file" type="file" accept=".txt,.md,.markdown,.html,.htm,.eml,.pdf,.epub,.docx" hidden>
     <button type="button" data-open="ask" class="mint">Ask AI</button>
     <button type="button" data-open="settings" class="icon" aria-label="Settings">
@@ -83,6 +83,20 @@
   <div class="row"><button type="button" id="readPaste" class="mint wide">Read it</button></div>
 </section>
 
+<section class="sheet" id="sheet-library" hidden aria-label="Library">
+  <div class="sheethead"><h2>Library</h2><button type="button" class="close" data-close aria-label="Close">×</button></div>
+  <p class="sub">PDF, EPUB, Word, web pages, emails and text. Your place in each is saved in this browser.</p>
+  <div class="row"><label class="btn mint wide" for="file">Open a file…</label></div>
+  <label class="field">PDF text
+    <select id="ocr">
+      <option value="auto">Automatic: use OCR for scanned or garbled pages</option>
+      <option value="always">Always use OCR (slower, best for difficult PDFs)</option>
+      <option value="never">Never use OCR</option>
+    </select>
+  </label>
+  <div id="libList" class="liblist"></div>
+</section>
+
 <section class="sheet" id="sheet-ask" hidden aria-label="Ask AI">
   <div class="sheethead"><h2>Ask AI</h2><button type="button" class="close" data-close aria-label="Close">×</button></div>
   <p class="sub" id="askSub">The answer streams straight into the reader.</p>
@@ -133,6 +147,8 @@
 <script src="js/parse.js"></script>
 <script src="js/reader.js"></script>
 <script src="js/import.js"></script>
+<script src="js/pdf.js"></script>
+<script src="js/library.js"></script>
 <script src="js/llm.js"></script>
 <script src="js/app.js"></script>
 </body>

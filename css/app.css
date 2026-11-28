@@ -59,6 +59,18 @@ button:focus-visible,.btn:focus-visible,select:focus-visible,input:focus-visible
 .controls>button{width:52px;padding:0}
 .play{width:64px!important;height:56px;background:var(--ink);color:var(--bg);border-color:var(--ink);border-radius:14px}
 .play .i-pause{display:none}.playing .play .i-play{display:none}.playing .play .i-pause{display:block}
+.latest{width:auto!important;padding:0 12px!important}
+.livepill{display:inline-flex;align-items:center;gap:6px;margin-left:8px;padding:3px 9px;border-radius:99px;background:var(--mint);color:#0b0b0b;font:600 12px/1 Inter,sans-serif;vertical-align:middle}
+.livepill::before{content:"";width:7px;height:7px;border-radius:50%;background:#0b0b0b}
+.livepill.off{background:var(--soft);color:var(--muted)}.livepill.off::before{background:var(--muted)}
+.livepill[hidden]{display:none}
+code{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:5px}
+.parked{display:flex;align-items:center;justify-content:center;min-height:120px;margin:12px max(3vw,12px);border:1px dashed var(--line);border-radius:18px;color:var(--muted);font-size:14px;text-align:center;padding:16px}
+body.pip{height:100vh;overflow:hidden;background:#0b0b0b}
+body.pip .left{height:100vh;padding:8px;gap:6px;background:var(--bg)}
+body.pip .stage{flex:1;min-height:0;border-radius:12px;--ws:clamp(26px,9vw,52px)}
+body.pip .controls>button{min-height:38px}body.pip .play{height:42px}
+body.pip .wpm button{min-height:38px;width:38px}
 .wpm{margin-left:auto;display:flex;align-items:center;gap:6px}
 .wpm button{width:44px;padding:0;font-size:20px}
 .wpm output{font:700 20px "Space Grotesk",sans-serif;min-width:3ch;text-align:right;font-variant-numeric:tabular-nums}

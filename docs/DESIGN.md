@@ -68,9 +68,40 @@ The default is 350 wpm, the upper end of where research shows no comprehension l
 |---|---|---|
 | 1 | **Direct API from the browser**: Anthropic Messages API (`anthropic-dangerous-direct-browser-access`) and any OpenAI-compatible `/chat/completions` endpoint, with SSE streaming. Conversation history is kept for follow-ups. An optional system prompt asks for plain, short sentences, with code and tables in markdown blocks. | Built |
 | 2 | **Embedding API**: `Absorber.app.read()`, `Absorber.app.stream()`, and `postMessage({type:'absorber:read'})`, so other pages and tools can feed text in. | Built |
-| 3 | **Browser extension** that watches the reply area on claude.ai / ChatGPT / Gemini (MutationObserver) and mirrors the streaming text into an Absorber side panel. This lets people keep using their usual chat app. | Next |
-| 4 | **Local relay**: a small OpenAI-compatible proxy that tees responses into an open Absorber tab, so CLI tools and IDE agents work too. | Later |
-| 5 | Outlook and Teams add-ins: "Speed-read this message". | Later |
+| 3 | **Local bridge + coding agents** (see section 7). | Built |
+| 4 | **MCP App** for Claude Desktop / claude.ai (see section 7). | Built |
+| 5 | **Browser extension** that watches the reply area on claude.ai / ChatGPT / Gemini and mirrors the streaming text into the reader, for people who won't add an MCP server. | Next |
+| 6 | Outlook and Teams add-ins: "Speed-read this message". | Later |
+
+## 7. Sitting over Claude Code, Claude Desktop and OpenCode
+
+The tools expose output in different ways, so there are two delivery paths into one reader.
+
+```
+Claude Code ──transcripts (~/.claude/projects/*.jsonl)──┐
+Claude Code ──Stop hook (HTTP, optional)────────────────┤
+OpenCode ─────plugin event hook / `opencode serve` SSE──┼─► bridge (127.0.0.1:7717) ──SSE /events──► reader (tab or floating window)
+Claude Desktop ─speed_read tool (copy of each answer)───┤
+anything ─────POST /feed, `ai-absorber send`────────────┘
+
+Claude Desktop / claude.ai ──speed_read tool──► MCP App view (reader inside the conversation, streams tool input)
+```
+
+**Bridge** (`bridge/absorber.mjs`, Node with no dependencies, `npx github:…`):
+
+- **Claude Code transcripts.** It polls `~/.claude/projects/*/*.jsonl` and reads only bytes appended since it started, so history isn't replayed. It emits `assistant` text blocks and skips tool calls, thinking, API errors and (by default) subagent sidechains. This needs no setup and covers every session, including the desktop app's Code tab. The granularity is a message, not a token: Claude Code writes each block when it's complete.
+- **Claude Code Stop hook** (`type: "http"`). It posts `last_assistant_message`. A SHA-1 of the normalised text de-duplicates it against the watcher.
+- **OpenCode.** It normalises `message.updated` (to learn roles, so user prompts are dropped), `message.part.updated` (with `delta` or the full `text`, diffed per part) and `message.part.delta` (`field: "text"`) into per-message deltas. `session.idle` ends messages. The plugin batches events and posts them in order, so deltas never reorder. If the bridge is down, it backs off for 5 seconds and drops events.
+- **Feed protocol** to the browser: SSE events `message` (whole), `start`/`delta`/`end` (streamed), `hello`. Late joiners can ask for `?backlog=N`. On reconnect, in-progress messages are resent in full, and the client skips what it already has.
+- **Security.** It binds to 127.0.0.1. CORS is allowed only for its own origin, the GitHub Pages origin and `--allow-origin` (with the Private Network Access header), so other websites can't read your agent output. Static files are served only from the repo, and dotfiles and `node_modules` are refused.
+
+**Reader in feed mode.** It is a single rolling document. Each message gets a heading (`## Claude Code · project · 16:40`) and is appended, and the prefix-stable parser keeps the reader's position valid. When the reader catches up it waits, then continues as new text arrives. **Latest** jumps to the newest message. A user pause is respected: new messages don't restart playback.
+
+**Floating window.** The Document Picture-in-Picture API (Chrome and Edge desktop) moves the live reader DOM into an always-on-top window. Stylesheets are copied, and key handlers are attached there too. Elsewhere it falls back to a small popup.
+
+**MCP App** (`mcp/`). It registers `speed_read(text, title?)` with `_meta.ui.resourceUri = ui://ai-absorber/reader.html` (MIME `text/html;profile=mcp-app`). The view is one self-contained HTML file: the shared `parse.js` + `reader.js`, plus the `App` class from `@modelcontextprotocol/ext-apps`, bundled with esbuild. `ontoolinputpartial` streams the healed partial `text` argument through the same safe-prefix rule, so the reader starts while Claude is still writing. It also offers `pip` / `fullscreen` display modes when the host lists them. The tool description tells Claude to put the whole answer in `text` and not repeat it, so nothing is written twice. Claude Code doesn't render MCP Apps, which is why Claude Code uses the bridge.
+
+**Tested:** the MCP server with a real MCP client (tools, resource, call). The view with the SDK's `AppBridge` acting as host (streamed partial input, display modes). The bridge with synthetic transcripts, Stop-hook de-duplication and OpenCode event sequences. **Not yet tested against the real apps:** Claude Desktop's rendering, OpenCode v2's plugin API, and the desktop Code tab's transcript location.
 
 Keys never leave the browser except to the chosen endpoint, and they are stored only if the user opts in.
 

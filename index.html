@@ -13,8 +13,11 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand">AI Absorber</div>
+  <div class="brand">AI Absorber <span class="livepill" id="livePill" hidden>Live</span></div>
   <nav class="src" aria-label="Sources">
+    <button type="button" id="float" title="Float the reader on top of other windows">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 5h18v8h-2V7H5v10h6v2H3zM13 13h8v6h-8z"/></svg>Float
+    </button>
     <button type="button" data-open="paste">Paste</button>
     <label class="btn" for="file">Open file</label>
     <input id="file" type="file" accept=".txt,.md,.markdown,.html,.htm,.eml,.pdf,.epub,.docx" hidden>
@@ -52,6 +55,7 @@
       <button type="button" id="fwd" aria-label="Forward one sentence" title="Forward one sentence (→)">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg>
       </button>
+      <button type="button" id="latest" class="latest" hidden title="Jump to the newest message">Latest</button>
       <div class="wpm" role="group" aria-label="Speed">
         <button type="button" id="slower" aria-label="Slower">−</button>
         <output id="wpmOut">350</output><span class="unit">wpm</span>
@@ -107,6 +111,11 @@
   <label class="field">API key<input id="key" type="password" spellcheck="false" autocomplete="off" placeholder="Not needed for local models"></label>
   <label class="check"><input type="checkbox" id="remember"> Remember the key in this browser</label>
   <label class="check"><input type="checkbox" id="shape"> Ask the model to write for speed reading</label>
+  <h3>Live feed from Claude Code and OpenCode</h3>
+  <p class="sub">Run <code>npx github:iDevelopForU/AI-absorber</code> on your computer, then connect.</p>
+  <label class="field">Bridge address<input id="bridge" type="url" spellcheck="false" autocomplete="off"></label>
+  <div class="row"><button type="button" id="connect" class="wide">Connect</button></div>
+  <label class="check"><input type="checkbox" id="autoplayFeed"> Start reading new messages automatically</label>
   <h3>Reading</h3>
   <label class="field">Code and tables
     <select id="blockMode">

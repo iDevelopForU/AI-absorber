@@ -1,14 +1,17 @@
 /* AI Absorber — UI wiring. */
 (function (A) {
   'use strict';
-  var $ = function (id) { return document.getElementById(id); };
+  // Looks in the floating window too, since the reader can be moved there.
+  var $ = function (id) { return document.getElementById(id) || (leftEl && leftEl.querySelector('#' + id)); };
+  var leftEl = null;
   var store = {
     get: function (k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   };
   var BASES = { anthropic: 'https://api.anthropic.com', openai: 'https://api.openai.com/v1' };
   var DEF = { provider: 'anthropic', base: BASES.anthropic, model: 'claude-sonnet-5-5', key: '', remember: false,
-    shape: true, blockMode: 'hold', rewind: true, wpm: 350, size: 'm' };
+    shape: true, blockMode: 'hold', rewind: true, wpm: 350, size: 'm',
+    bridge: 'http://127.0.0.1:7717', bridgeOn: false, autoplayFeed: true };
   var S = Object.assign({}, DEF, store.get('absorber.settings', {}));
   function saveSettings() { var c = Object.assign({}, S); if (!c.remember) c.key = ''; store.set('absorber.settings', c); }
 
@@ -27,11 +30,13 @@
   var stage = $('stage'), wordEl = $('word'), wl = wordEl.children[0], wp = wordEl.children[1], wr = wordEl.children[2];
   var blockEl = $('block'), blockBody = $('blockBody'), blockKind = $('blockKind'), ctx = $('context'), scrub = $('scrub');
   var hintEl = $('hint'), main = document.querySelector('.app');
+  leftEl = document.querySelector('.left');
 
   /* ---------- state ---------- */
   var doc = { title: '', key: '', streaming: false };
   var spans = [], paraEls = {}, rendered = 0, lastOn = null, lastShown = null, docItems = [];
   var history = [], controller = null;
+  var live = { on: false, es: null, st: null, cur: null, ids: {}, got: {}, resync: {}, titles: {}, starts: [], url: '' };
 
   function hash(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
   function fmt(ms) { var s = Math.round(ms / 1000), m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); }
@@ -122,11 +127,12 @@
 
   function onState(r) {
     document.body.classList.toggle('playing', r.playing || r.waiting);
+    leftEl.classList.toggle('playing', r.playing || r.waiting);
     $('play').setAttribute('aria-label', r.playing || r.waiting ? 'Pause' : 'Play');
     scrub.max = Math.max(0, r.items.length - 1);
     var h = '';
     if (r.atBlock) h = 'Take your time · Continue or press Enter';
-    else if (r.waiting) h = 'Waiting for the model…';
+    else if (r.waiting) h = live.on ? 'All caught up · waiting for new output' : 'Waiting for the model…';
     else if (r.ended) h = 'Finished · tap to read again';
     else if (!r.items.length) h = doc.streaming ? 'Waiting for the model…' : 'Paste text, open a file or ask the AI';
     else if (!r.playing) h = 'Tap to play · swipe right or ← to go back';
@@ -145,6 +151,7 @@
   function loadDoc(title, md, opt) {
     opt = opt || {};
     stopStream(); streamId++;
+    $('latest').hidden = true;
     var items = A.parse(md);
     doc = { title: title, key: opt.remember ? hash(title + '|' + items.length) : '', streaming: false };
     docItems = items;
@@ -158,16 +165,19 @@
   }
 
   var streamId = 0;
-  function startStream(title) {
+  function startStream(title, opt) {
+    opt = opt || {};
     var my = ++streamId;
     doc = { title: title, key: '', streaming: true };
     docItems = [];
     $('docTitle').textContent = title;
     rendered = 0; renderContext([]);
     reader.load([], { streaming: true });
-    reader.play();
+    if (opt.autoplay !== false) reader.play();
     var text = '';
     return {
+      alive: function () { return my === streamId; },
+      text: function () { return text; },
       push: function (t) {
         text += t;
         if (my !== streamId) return;
@@ -323,8 +333,8 @@
     reader.toggle();
   });
 
-  document.addEventListener('keydown', function (e) {
-    if (e.target.closest('input, textarea, select')) { if (e.key === 'Escape') closeSheets(); return; }
+  function onKey(e) {
+    if (e.target.closest && e.target.closest('input, textarea, select')) { if (e.key === 'Escape') closeSheets(); return; }
     if (e.key === 'Escape') { closeSheets(); return; }
     if (!$('scrim').hidden) return;
     var k = e.key, used = true;
@@ -336,6 +346,123 @@
     else if (k === 'Enter' && reader.atBlock) reader.play();
     else used = false;
     if (used) e.preventDefault();
+  }
+  document.addEventListener('keydown', onKey);
+
+  /* ---------- float: always-on-top window (Document Picture-in-Picture) ---------- */
+  var pipWin = null;
+  $('float').addEventListener('click', function () {
+    if (pipWin) { pipWin.close(); return; }
+    if (!('documentPictureInPicture' in window)) {
+      notice('Floating on top needs Chrome or Edge on a computer. Opening a small window instead.', 6000);
+      try { window.open(location.href, 'absorber-mini', 'width=480,height=360'); } catch (x) {}
+      return;
+    }
+    window.documentPictureInPicture.requestWindow({ width: 480, height: 320 }).then(function (w) {
+      pipWin = w;
+      Array.prototype.forEach.call(document.styleSheets, function (ss) {
+        try {
+          var st = w.document.createElement('style');
+          st.textContent = Array.prototype.map.call(ss.cssRules, function (r) { return r.cssText; }).join('\n');
+          w.document.head.appendChild(st);
+        } catch (x) {
+          var l = w.document.createElement('link'); l.rel = 'stylesheet'; l.href = ss.href; w.document.head.appendChild(l);
+        }
+      });
+      w.document.title = 'AI Absorber';
+      w.document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme') || '');
+      var parked = document.createElement('div');
+      parked.className = 'parked';
+      parked.textContent = 'The reader is floating in its own window. Close it to bring the reader back here.';
+      leftEl.before(parked);
+      w.document.body.classList.add('pip');
+      w.document.body.appendChild(leftEl);
+      w.document.addEventListener('keydown', onKey);
+      $('float').textContent = 'Dock';
+      w.addEventListener('pagehide', function () {
+        parked.replaceWith(leftEl);
+        pipWin = null;
+        $('float').innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 5h18v8h-2V7H5v10h6v2H3zM13 13h8v6h-8z"/></svg>Float';
+      });
+    }).catch(function (e) { notice('Could not open a floating window: ' + e.message); });
+  });
+
+  /* ---------- live feed from the local bridge ---------- */
+  function fmtTime(t) { var d = t ? new Date(t) : new Date(); return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+  function feedStream() {
+    if (live.st && live.st.alive()) return live.st;
+    live.st = startStream('Live · waiting for AI output', { autoplay: S.autoplayFeed });
+    live.cur = null; live.starts = [];
+    return live.st;
+  }
+  function feedHeader(id, title, at, cont) {
+    var st = feedStream(), t = st.text();
+    var pre = t && !/\n\n$/.test(t) ? (/\n$/.test(t) ? '\n' : '\n\n') : '';
+    live.starts.push(t.length + pre.length);
+    st.push(pre + '## ' + title + (cont ? ' (continued)' : ' · ' + fmtTime(at)) + '\n\n');
+    live.cur = id;
+    $('docTitle').textContent = 'Live · ' + title;
+    $('latest').hidden = false;
+    if (S.autoplayFeed && !reader.playing && !reader.waiting && !reader.userPaused && !reader.atBlock) reader.play();
+  }
+  function onFeed(ev) {
+    var st;
+    if (ev.type === 'hello') { setLive(true); return; }
+    if (ev.type === 'message') {
+      if (live.ids[ev.id]) return;
+      live.ids[ev.id] = 1;
+      feedHeader(ev.id, ev.title, ev.at);
+      feedStream().push(ev.text.replace(/\s+$/, '') + '\n\n');
+      live.cur = null;
+    } else if (ev.type === 'start') {
+      if (live.titles[ev.id]) { live.resync[ev.id] = true; return; }
+      live.titles[ev.id] = ev.title; live.got[ev.id] = 0;
+      feedHeader(ev.id, ev.title, ev.at);
+    } else if (ev.type === 'delta') {
+      var text = ev.text;
+      if (live.resync[ev.id]) { text = text.slice(live.got[ev.id] || 0); live.resync[ev.id] = false; }
+      if (!text) return;
+      live.got[ev.id] = (live.got[ev.id] || 0) + text.length;
+      if (live.cur !== ev.id) feedHeader(ev.id, live.titles[ev.id] || 'AI', null, !!live.got[ev.id] && live.got[ev.id] !== text.length);
+      feedStream().push(text);
+    } else if (ev.type === 'end') {
+      if (live.cur === ev.id) { st = feedStream(); st.push(/\n\n$/.test(st.text()) ? '' : '\n\n'); live.cur = null; }
+      delete live.titles[ev.id];
+    }
+  }
+  function setLive(on) {
+    var pill = $('livePill');
+    pill.hidden = !live.es;
+    pill.classList.toggle('off', !on);
+    pill.textContent = on ? 'Live' : 'Reconnecting';
+    pill.title = live.url;
+  }
+  function connectBridge(url, quiet) {
+    url = String(url || '').replace(/\/+$/, '');
+    if (!url) return;
+    if (live.es) live.es.close();
+    live.url = url; live.on = true;
+    var es = new EventSource(url + '/events?backlog=' + (Object.keys(live.ids).length ? 0 : 3));
+    live.es = es;
+    var opened = false;
+    es.onmessage = function (m) { opened = true; try { onFeed(JSON.parse(m.data)); } catch (x) {} };
+    es.onerror = function () {
+      setLive(false);
+      if (!opened && !quiet) notice('Could not reach the bridge at ' + url + '. Start it with: npx github:iDevelopForU/AI-absorber', 8000);
+      if (!opened) { es.close(); live.es = null; live.on = false; $('livePill').hidden = true; }
+      else { es.close(); setTimeout(function () { if (live.es === es) connectBridge(url, true); }, 2500); }
+    };
+    setLive(false);
+  }
+  $('connect').addEventListener('click', function () {
+    S.bridge = $('bridge').value.trim() || DEF.bridge; S.bridgeOn = true; saveSettings();
+    closeSheets(); connectBridge(S.bridge);
+  });
+  $('latest').addEventListener('click', function () {
+    if (!live.st || !live.st.alive() || !live.starts.length) return;
+    var off = live.starts[live.starts.length - 1];
+    var idx = A.parse(A.safe(live.st.text().slice(0, off), true)).length;
+    reader.seek(idx); if (!reader.playing) reader.play();
   });
   document.addEventListener('visibilitychange', function () { if (document.hidden) { reader.pause(); savePos(); } });
 
@@ -344,6 +471,7 @@
     $('provider').value = S.provider; $('base').value = S.base; $('model').value = S.model; $('key').value = S.key;
     $('remember').checked = S.remember; $('shape').checked = S.shape; $('blockMode').value = S.blockMode;
     $('rewind').checked = S.rewind; $('size').value = S.size;
+    $('bridge').value = S.bridge; $('autoplayFeed').checked = S.autoplayFeed;
     stage.classList.remove('size-s', 'size-m', 'size-l'); stage.classList.add('size-' + S.size);
     $('wpmOut').textContent = S.wpm;
   }
@@ -355,7 +483,7 @@
     S.provider = p; saveSettings(); fillSettings();
   });
   [['base', 'value'], ['model', 'value'], ['key', 'value'], ['remember', 'checked'], ['shape', 'checked'],
-   ['blockMode', 'value'], ['rewind', 'checked'], ['size', 'value']].forEach(function (f) {
+   ['blockMode', 'value'], ['rewind', 'checked'], ['size', 'value'], ['autoplayFeed', 'checked']].forEach(function (f) {
     $(f[0]).addEventListener('change', function () {
       S[f[0]] = f[1] === 'value' ? $(f[0]).value.trim() : $(f[0]).checked;
       reader.blockMode = S.blockMode; reader.rewind = S.rewind;
@@ -366,6 +494,14 @@
   /* ---------- start ---------- */
   fillSettings();
   loadDoc('Welcome — tap the word to start', DEMO);
+  (function () {
+    var q = null;
+    try { q = new URLSearchParams(location.search).get('bridge'); } catch (x) {}
+    var local = location.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    if (q) connectBridge(q);
+    else if (local) connectBridge(location.origin, true);
+    else if (S.bridgeOn) connectBridge(S.bridge, true);
+  })();
 
   /* Small public API so other tools (an extension, a bookmarklet, an embedding page) can feed text in. */
   A.app = {

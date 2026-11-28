@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Absorber</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a1a);--ink:light-dark(#0b0b0b,#f2f2f2);--muted:light-dark(#5d5d5d,#a3a3a3);--line:light-dark(#e4e4e4,#333);--soft:light-dark(#f4f4f4,#242424);--mint:#b8f5d0;--hl:light-dark(#b8f5d0,#1f4a33);--ws:clamp(30px,8vw,52px)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:transparent;color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Inter,sans-serif}
+.wrap{display:flex;flex-direction:column;gap:8px;padding:2px}
+button{font:inherit;color:inherit;min-height:40px;padding:0 12px;border:1px solid var(--line);background:var(--bg);border-radius:10px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:500;white-space:nowrap}
+button:focus-visible,.stage:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.stage{position:relative;background:#0b0b0b;color:#f5f5f5;border-radius:14px;height:200px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:pan-y}
+.fs .stage{height:auto;flex:1;min-height:60vh}
+.stage::before,.stage::after{content:"";position:absolute;left:50%;width:2px;height:14px;background:var(--mint);opacity:.55;transform:translateX(-1px)}
+.stage::before{top:calc(50% - var(--ws)*.95)}.stage::after{bottom:calc(50% - var(--ws)*.95)}
+.stage.blockmode{height:auto;min-height:200px;cursor:auto}
+.stage.blockmode::before,.stage.blockmode::after{display:none}
+.word{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:baseline;font:600 var(--ws)/1.1 system-ui,-apple-system,"Segoe UI",Inter,sans-serif;padding:0 10px;white-space:pre}
+.word .l{text-align:right;overflow:hidden}.word .r{overflow:hidden}.word .p{color:var(--mint)}
+.word.head{font-weight:800}
+[hidden]{display:none!important}
+.hint{position:absolute;bottom:8px;left:12px;right:12px;text-align:center;font-size:12px;color:#9a9a9a}
+.block{margin:10px;background:#161616;border-radius:10px;overflow:hidden;user-select:text;-webkit-user-select:text}
+.blockbar{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border-bottom:1px solid #2a2a2a;font-size:13px;color:#cfcfcf}
+.blockbar span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.blockbar button{background:#222;border-color:#333;color:#f5f5f5;min-height:36px}
+.blockbar .go{background:var(--mint);border-color:var(--mint);color:#0b0b0b}
+.blockbody{overflow:auto;max-height:340px;padding:10px 12px}
+.blockbody pre{margin:0;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+table{border-collapse:collapse;font-size:13px;width:max-content}
+th,td{border-bottom:1px solid #2f2f2f;padding:5px 12px 5px 0;text-align:left;vertical-align:top}
+th{color:var(--mint)}
+.controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.controls .play{width:56px;background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.play .i-pause{display:none}.playing .play .i-play{display:none}.playing .play .i-pause{display:block}
+.sq{width:44px;padding:0}
+.wpm{margin-left:auto;display:flex;align-items:center;gap:4px}
+.wpm output{font-weight:700;min-width:3ch;text-align:right;font-variant-numeric:tabular-nums}
+.unit{color:var(--muted);font-size:12px}
+input[type=range]{width:100%;accent-color:var(--ink)}
+details{border-top:1px solid var(--line);padding-top:6px}
+summary{cursor:pointer;color:var(--muted);font-size:13px;min-height:32px;display:flex;align-items:center}
+.ctx{max-height:260px;overflow:auto;position:relative;line-height:1.65;padding-right:6px}
+.ctx p,.ctx .ch{margin:0 0 .8em}.ctx .ch{font-weight:700}
+.ctx span{cursor:pointer;border-radius:4px}.ctx span.on{background:var(--hl);box-shadow:0 0 0 2px var(--hl)}
+.cblock{margin:0 0 .8em;border:1px solid var(--line);border-radius:8px;overflow:auto;background:var(--soft);cursor:pointer}
+.cblock pre{margin:0;padding:8px 10px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}
+.cblock th,.cblock td{border-color:var(--line)}.cblock th{color:inherit}.cblock table{margin:6px 10px}
+@media (max-width:380px){.unit{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <section class="stage" id="stage" tabindex="0" aria-label="Speed reader">
+    <div class="word" id="word"><span class="l"></span><span class="p"></span><span class="r"></span></div>
+    <div class="block" id="block" hidden>
+      <div class="blockbar"><span id="blockKind"></span><button type="button" id="copy">Copy</button><button type="button" id="cont" class="go">Continue</button></div>
+      <div class="blockbody" id="blockBody"></div>
+    </div>
+    <div class="hint" id="hint">Waiting for Claude…</div>
+  </section>
+  <div class="controls" id="controls">
+    <button type="button" class="sq" id="back" aria-label="Back one sentence" title="Back one sentence (←)"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
+    <button type="button" class="play" id="play" aria-label="Play"><svg class="i-play" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M7 4.5v15L19.5 12z"/></svg><svg class="i-pause" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M6 4.5h4v15H6zM14 4.5h4v15h-4z"/></svg></button>
+    <button type="button" class="sq" id="fwd" aria-label="Forward one sentence" title="Forward one sentence (→)"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+    <button type="button" id="float" hidden>Float</button>
+    <button type="button" id="full" hidden>Full screen</button>
+    <div class="wpm"><button type="button" class="sq" id="slower" aria-label="Slower">−</button><output id="wpmOut">350</output><span class="unit">wpm</span><button type="button" class="sq" id="faster" aria-label="Faster">+</button></div>
+  </div>
+  <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Position">
+  <details id="det"><summary>Full text · tap a word to jump</summary><div class="ctx" id="ctx"></div></details>
+</div>
+<!--SCRIPTS-->
+</body>
+</html>

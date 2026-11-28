@@ -1,0 +1,29 @@
+{
+  "name": "ai-absorber",
+  "version": "0.2.0",
+  "description": "Open-source RSVP speed reader for AI output: Claude Code, Claude Desktop, OpenCode, emails, PDFs and books.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "ai-absorber": "bridge/absorber.mjs"
+  },
+  "files": [
+    "index.html",
+    "css",
+    "js",
+    "bridge",
+    "integrations",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node bridge/absorber.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/iDevelopForU/AI-absorber.git"
+  }
+}

@@ -32,7 +32,7 @@ button:focus-visible,.btn:focus-visible,select:focus-visible,input:focus-visible
 .app{flex:1;display:grid;grid-template-columns:minmax(0,1fr);gap:0;min-height:0}
 .left{display:flex;flex-direction:column;padding:12px max(3vw,12px) 8px;gap:10px}
 
-.stage{position:relative;background:var(--stage);color:var(--stageInk);border-radius:18px;min-height:clamp(220px,38vh,380px);display:flex;flex-direction:column;align-items:stretch;justify-content:center;overflow:hidden;user-select:none;-webkit-user-select:none;cursor:pointer;touch-action:pan-y}
+.stage{position:relative;background:var(--stage);color:var(--stageInk);border-radius:18px;min-height:clamp(176px,30vh,304px);display:flex;flex-direction:column;align-items:stretch;justify-content:center;overflow:hidden;user-select:none;-webkit-user-select:none;cursor:pointer;touch-action:pan-y}
 .stage::before,.stage::after{content:"";position:absolute;left:50%;width:2px;height:18px;background:var(--mint);opacity:.55;transform:translateX(-1px)}
 .stage::before{top:calc(50% - var(--ws)*.95)}.stage::after{bottom:calc(50% - var(--ws)*.95)}
 .stage.blockmode::before,.stage.blockmode::after{display:none}
@@ -119,7 +119,7 @@ textarea{resize:vertical;min-height:100px}
   body{height:100vh;overflow:hidden}
   .app{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
   .left{padding:20px 24px;justify-content:flex-start}
-  .stage{min-height:46vh}
+  .stage{min-height:37vh}
   .context{border-top:0;border-left:1px solid var(--line);padding:24px 28px 60px}
 }
 @media (max-width:959px){ .context{height:44vh;padding-bottom:24px} }

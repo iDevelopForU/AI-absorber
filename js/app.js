@@ -62,7 +62,9 @@
     wp.textContent = pv.c[pv.k] || '';
     wr.textContent = pv.c.slice(pv.k + 1).join('');
     wordEl.classList.toggle('head', !!h);
+    A.fitWord(wordEl);
   }
+  if (window.ResizeObserver) { var wordRO = new ResizeObserver(function () { A.fitWord(wordEl); }); wordRO.observe(stage); }
   function blockNode(it) {
     if (it.kind === 'code') {
       var pre = document.createElement('pre'), code = document.createElement('code');

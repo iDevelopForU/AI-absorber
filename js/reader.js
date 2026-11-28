@@ -16,6 +16,31 @@
     return { c: c, k: a + k };
   };
 
+  /* Make sure the whole word is visible, wherever the reader is shown.
+   * Normal words: focus letter fixed in the centre. A word too long for that is shifted
+   * sideways into the free space; only a word wider than the whole area is shrunk.
+   * el is the .word element: [left part, focus letter, right part]. */
+  function textW(n) { var r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().width; }
+  A.fitWord = function (el) {
+    if (!el || !el.children || el.children.length < 3) return;
+    el.style.fontSize = ''; el.style.transform = '';
+    var cs = getComputedStyle(el);
+    var W = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    if (!(W > 0)) return;
+    var lw = textW(el.children[0]), pw = textW(el.children[1]), rw = textW(el.children[2]);
+    var total = lw + pw + rw;
+    if (total > W * 0.98) {
+      var k = W * 0.96 / total;
+      el.style.fontSize = parseFloat(cs.fontSize) * k + 'px';
+      lw *= k; pw *= k; rw *= k;
+    }
+    var half = (W - pw) / 2, shift = 0;
+    if (rw > half) shift = -(rw - half);
+    else if (lw > half) shift = lw - half;
+    if (shift) el.style.transform = 'translateX(' + shift.toFixed(1) + 'px)';
+    if (el.parentElement) el.parentElement.style.setProperty('--tick-x', shift.toFixed(1) + 'px'); // guide ticks follow the letter
+  };
+
   function Reader(o) {
     this.items = []; this.i = 0; this.timer = 0;
     this.playing = false; this.waiting = false; this.atBlock = false;

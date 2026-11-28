@@ -17,7 +17,9 @@ function setWord(w, h) {
   wp.textContent = pv.c[pv.k] || '';
   wr.textContent = pv.c.slice(pv.k + 1).join('');
   wordEl.classList.toggle('head', !!h);
+  A.fitWord(wordEl);
 }
+if (window.ResizeObserver) new ResizeObserver(() => A.fitWord(wordEl)).observe(stage);
 function blockNode(it) {
   if (it.kind === 'code') { const pre = document.createElement('pre'); pre.textContent = it.text; return pre; }
   const t = document.createElement('table');

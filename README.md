@@ -41,7 +41,7 @@ Open **https://idevelopforu.github.io/AI-absorber/** in any browser. On a phone,
 
 ### 2. Claude Desktop extension
 
-1. Download **[ai-absorber.mcpb](https://github.com/iDevelopForU/AI-absorber/releases/latest/download/ai-absorber.mcpb)** (from the [latest release](https://github.com/iDevelopForU/AI-absorber/releases/latest)).
+1. Download **[ai-absorber.mcpb](https://github.com/iDevelopForU/AI-absorber/raw/main/release/ai-absorber.mcpb)**. It's always the latest build, kept in the [release](release/) folder.
 2. Install it in Claude Desktop:
    - **Mac:** double-click the file. Claude Desktop opens and shows an **Install** button.
    - **Windows:** open Claude's **Settings → Extensions** (in newer versions, **Settings → Desktop app → Manage** next to Extensions). Click **Advanced settings → Install Extension…** and pick the file. You can also drag the file into the Settings window. Double-clicking often doesn't work on Windows, because the Store version of Claude doesn't register itself for `.mcpb` files.

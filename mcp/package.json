@@ -10,7 +10,7 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "node server.mjs",
-    "pack": "node build.mjs && npx -y @anthropic-ai/mcpb pack . ../ai-absorber.mcpb"
+    "pack": "node build.mjs && npx -y @anthropic-ai/mcpb pack . ../release/ai-absorber.mcpb"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^2.0.4",

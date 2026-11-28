@@ -4,10 +4,13 @@
   "description": "MCP App: AI Absorber speed reader inside Claude Desktop and claude.ai",
   "license": "MIT",
   "type": "module",
-  "bin": { "ai-absorber-mcp": "server.mjs" },
+  "bin": {
+    "ai-absorber-mcp": "server.mjs"
+  },
   "scripts": {
     "build": "node build.mjs",
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "pack": "node build.mjs && npx -y @anthropic-ai/mcpb pack . ../ai-absorber.mcpb"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^2.0.4",

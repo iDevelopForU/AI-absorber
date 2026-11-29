@@ -176,6 +176,14 @@ The reader plays **units** built from the parsed words (`beta/js/absorb.js`). Th
 | Frequency | The word's rank in the top 30,000 (wordfreq, en/ru): under 100 ×0.75, under 1k ×0.9, under 5k ×1, under 15k ×1.12, otherwise ×1.22. Words outside the list get ×1.3, or ×1.2 if capitalised mid-sentence (a likely name). Digits get ×1.15. This factor is normalised to a mean of 1 over the document, so the overall wpm is unchanged. |
 | Importance | Score 1/2/3 → ×0.72 / 1 / 1.2, per sentence. **Basic** cues: digits, negations, key or conclusion words, first sentence of a paragraph, headings → 3; filler phrases → 1. **AI**: the model rates numbered sentences in windows of about 2,500 words (JSON scores), fetched as reading approaches the end of each window. The first window can include a summary of up to 3 bullets, shown on the stage before reading and as a card in the full text. Unscored sentences fall back to Basic. |
 
-**Phrases.** Units are built greedily, up to 3 words or about 13 characters, within one sentence, paragraph and heading level. They break after punctuation. A function word of 4 letters or fewer joins the next word even past the limit (up to +6 characters). Space-grouped numbers always join. While streaming, a phrase that could still grow is held until the next word arrives, or until the message ends. Earlier units never change, so the reader's position stays valid.
+**Phrases.** Units are built greedily within one sentence, paragraph and heading level: up to 3 words, about 13 characters, and at most 2 content words. They break after punctuation.
+- Long (10+ letters) and rare (rank 15,000+ or not in the list) words always stand alone.
+- A lead-in word (an article or preposition: the, of, in, в, на, не…) may push a phrase to 15 characters.
+- A phrase never ends on a lead-in word that could join the next phrase ("office | in the city"), unless the next word is a long one that stands alone ("of the | organisation").
+- Space-grouped numbers always join ("40 000").
+
+**Focus letter in phrases** sits about 40% into the phrase and always snaps to the nearest letter or digit, never a space or punctuation.
+
+**Word lists** load at start-up. If they arrive after a document is open, units are rebuilt and the reader re-finds the same word, so the position never jumps. While streaming, a phrase that could still grow is held until the next word arrives, or until the message ends. Earlier units never change, so the reader's position stays valid.
 
 **Tested (synthetic text):** phrase grouping in English and Russian; total time preserved within 2% with adaptive timing, and about 5% saved by Basic importance on a filler-heavy sample; AI scores and summary through a mock endpoint; bookmarks with phrases; live-feed message ends; no clipped phrases at 360/390 px.

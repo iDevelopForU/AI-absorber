@@ -27,7 +27,7 @@ Beta has an orange **Beta** badge, and its **own settings and Library**, so expe
 
 **In Beta now** (Settings → *Absorb faster*):
 
-- **Short phrases**: 2–3 words at a time (about 13 characters), split at punctuation. Small words like "the" or "в" are kept with the next word, and numbers like "40 000" stay whole.
+- **Short phrases**: 2–3 words at a time (about 13 characters, at most two real words), split at punctuation. Long or rare words always appear on their own. Small words like "the" or "в" go with the word they belong to, numbers like "40 000" stay whole, and the green focus letter always lands on a letter.
 - **Adaptive word timing**: common words go faster; rare words, names and numbers get more time. This is based on the top 30,000 English and Russian words from [wordfreq](https://github.com/rspeer/wordfreq) (CC BY-SA 4.0). Your average speed still matches the wpm you set.
 - **Pacing by importance**: slower on key sentences (numbers, negations, decisions, the first sentence of a paragraph, headings), faster through filler ("for example", "в общем").
   - **Basic** works on the device.

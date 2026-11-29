@@ -44,6 +44,7 @@
   var spans = [], paraEls = {}, rendered = 0, lastOn = null, lastShown = null, docItems = [];
   /* Beta: the reader plays units (single words or phrases with their own timing) built from docItems. */
   var units = [], ai = { scores: {}, toS: -1, busy: false, failed: false };
+  var freqReady = {};   // word lists that were already loaded when the current units were built
   function absorbOpts(final) {
     return { chunks: S.chunks, adaptive: S.adaptive, importance: S.importance, aiScores: ai.scores, final: final };
   }
@@ -297,7 +298,7 @@
     build(true);
     reader.load(units, { start: A.unitOf(units, start) });
     // Word frequencies load in the background; re-time once they arrive.
-    if (S.adaptive) { var forItems = docItems; A.loadFreq(A.langOf(items)).then(function () { if (docItems === forItems) { build(true); reader.update(units, true); } }); }
+    if (S.adaptive) { var forItems = docItems; A.loadFreq(A.langOf(items)).then(function (m, again) { if (docItems === forItems && !freqReady[A.langOf(items)]) { freqReady[A.langOf(items)] = 1; rebuild(); } }); }
     if (S.importance === 'ai' && !/^Welcome/.test(title)) maybeAnalyze(units[reader.cur], true);
     if (rec) {
       A.lib.patch(rec.id, { opened: Date.now(), words: items.length });
@@ -335,7 +336,11 @@
         var items = A.parse(A.safe(text, false));
         if (items.length !== docItems.length) {
           docItems = items;
-          if (items.length < 300) { anchor = A.anchorFor(items); if (S.adaptive) A.loadFreq(A.langOf(items)); }
+          if (items.length < 300) {
+            anchor = A.anchorFor(items);
+            var lg = A.langOf(items);
+            if (S.adaptive && !freqReady[lg]) A.loadFreq(lg).then(function () { if (!freqReady[lg]) { freqReady[lg] = 1; if (my === streamId) rebuild(); } });
+          }
           renderContext(items);
           build(/\n\n$/.test(text)); reader.update(units, false);
         }
@@ -787,6 +792,7 @@
 
   /* ---------- start ---------- */
   fillSettings();
+  if (S.adaptive) ['en', 'ru'].forEach(function (l) { A.loadFreq(l).then(function () { if (!freqReady[l]) { freqReady[l] = 1; if (docItems.length && A.langOf(docItems) === l) rebuild(); } }); });
   var lastBook = store.get(KEY + 'last', '');
   loadDoc('Welcome — tap the word to start', DEMO);
   (function () {

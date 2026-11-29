@@ -12,8 +12,17 @@
     while (b > a && !ALNUM.test(c[b - 1])) b--;
     var n = b - a;
     if (n <= 0) return { c: c, k: 0 };
-    var k = n <= 1 ? 0 : n <= 5 ? 1 : n <= 9 ? 2 : n <= 13 ? 3 : 4;
-    return { c: c, k: a + k };
+    var k;
+    if (/\s/.test(c.slice(a, b).join(''))) k = a + Math.round((n - 1) * 0.4);     // a phrase: about 40% in
+    else k = a + (n <= 1 ? 0 : n <= 5 ? 1 : n <= 9 ? 2 : n <= 13 ? 3 : 4);          // one word: the usual focus letter
+    // Always land on a letter or digit, never on a space or punctuation (nearest, preferring the right).
+    if (!ALNUM.test(c[k])) {
+      for (var d = 1; d < c.length; d++) {
+        if (k + d < b && ALNUM.test(c[k + d])) { k = k + d; break; }
+        if (k - d >= a && ALNUM.test(c[k - d])) { k = k - d; break; }
+      }
+    }
+    return { c: c, k: k };
   };
 
   /* Where the focus letter sits.

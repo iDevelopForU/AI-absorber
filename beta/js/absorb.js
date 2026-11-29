@@ -22,6 +22,11 @@
     en: 'a an the of to in on at for with by from and or but as is are was were be been it its this that these those not no i you he she we they my your his her our their than then so if into over under about up out do does did has have had will would can could should may might just very also'.split(' '),
     ru: 'в во на и с со по к ко за от о об обо из у для а но что как не ни же ли бы то это его её ее их мы вы он она оно они я ты при до без под над про через или да уже ещё еще так там тут вот все всё был была были'.split(' ')
   };
+  /* Lead-in words: articles and prepositions that belong with the word after them. */
+  var LEAD = {
+    en: 'a an the of to in on at for with by from into onto over under about than'.split(' '),
+    ru: 'в во на с со к ко по о об обо из у за от для без при до под над про через не ни'.split(' ')
+  };
   var CUES = {
     key: /\b(important|key|must|critical|essential|therefore|thus|in conclusion|result(s|ed)?|means|decid(e|ed|ion)|recommend|warning|deadline)\b|важн|главн|необходим|следовательно|итак|поэтому|вывод|результат|решени|рекоменд|внимание|срок/i,
     filler: /\b(for example|for instance|in other words|as (we|I) (mentioned|said)|basically|of course|it is worth noting|needless to say|as you can see|that said)\b|например|другими словами|как уже (говорил|сказан|упомина)|в общем|конечно|стоит отметить|само собой/i,
@@ -85,7 +90,7 @@
     opt = opt || {};
     var lang = opt.lang || A.langOf(items);
     var map = opt.adaptive && FREQ[lang] ? FREQ[lang] : null;
-    var func = FUNC[lang] || FUNC.en;
+    var func = FUNC[lang] || FUNC.en, lead = LEAD[lang] || LEAD.en;
     var LIMIT = 13;
 
     // Sentences: text, first-in-paragraph, heading, complete?
@@ -120,13 +125,24 @@
     }
     var norm = cnt ? sum / cnt : 1;
 
+    // Words that should always be shown on their own: long (10+ letters) or rare.
+    function complex(it) {
+      var c = core(it.w);
+      if (!c || /^\d/.test(c)) return false;
+      if (Array.from(c).length >= 10) return true;
+      if (map) { var r = map.get(c); if (r == null && c.indexOf('ё') >= 0) r = map.get(c.replace(/ё/g, 'е')); return r == null || r >= 15000; }
+      return false;
+    }
+    function isFunc(w) { var c = core(w); return func.indexOf(c) >= 0 && c.length <= 4; }
+    function isLead(w) { return lead.indexOf(core(w)) >= 0 && !/[,;:.!?…—–)»"”]$/.test(w); }
+
     var units = [];
     i = 0;
     while (i < items.length) {
       it = items[i];
       if (it.t !== 'w') { units.push(Object.assign({}, it, { i0: i, i1: i })); i++; continue; }
-      var j = i, text = it.w;
-      if (opt.chunks) {
+      var j = i, text = it.w, content = isFunc(it.w) ? 0 : 1;
+      if (opt.chunks && !complex(it)) {
         while (j - i < 2) {
           var cur = items[j].w;
           var nx = items[j + 1];
@@ -136,12 +152,21 @@
           if (!nx) { if (!opt.final) j = -1; break; }  // can't decide yet while streaming
           if (nx.t !== 'w' || nx.s !== it.s || nx.p !== it.p || nx.h !== it.h) break;
           if (numGroup) { text += ' ' + nx.w; j++; continue; }
-          var glue = func.indexOf(core(cur)) >= 0 && core(cur).length <= 4;
+          if (complex(nx)) break;                                   // long or rare words stand alone
+          var nxContent = isFunc(nx.w) ? 0 : 1;
+          if (content + nxContent > 2) break;                       // at most two real words per view
           var len = text.length + 1 + nx.w.length;
-          if (len > LIMIT && !(glue && len <= LIMIT + 6)) break;
-          text += ' ' + nx.w; j++;
+          if (len > LIMIT && !(isLead(cur) && len <= LIMIT + 2)) break;   // a lead-in word may glue on, only a little over
+          text += ' ' + nx.w; j++; content += nxContent;
         }
         if (j < 0) break;
+        // Don't end a phrase on a lead-in word that belongs with what follows ("office in | the city").
+        // Only lead-in words move, and the phrase keeps at least its first word.
+        while (j > i && isLead(items[j].w)) {
+          var after = items[j + 1];
+          if (!after || after.t !== 'w' || after.s !== items[j].s || complex(after)) break;  // a long word stands alone anyway
+          j--; text = text.slice(0, text.lastIndexOf(' '));
+        }
       }
       var m = 0;
       for (var k = i; k <= j; k++) m += f[k].base * (f[k].ff / norm);

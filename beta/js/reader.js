@@ -91,8 +91,22 @@
     this.emit();
   };
 
+  /* Time for one word, in multiples of 60000/wpm. */
+  A.wordFactor = function (it, prev) {
+    var w = it.w, n = w.length, m = 1;
+    if (END.test(w)) m = 2.2; else if (PAUSE.test(w)) m = 1.6;
+    if (n > 8) m *= 1.25;
+    if (n > 12) m *= 1.2;
+    if (n <= 3) m *= 0.9;
+    if (/\d/.test(w)) m *= 1.3;
+    if (it.h) m *= 1.6;
+    if (!prev || prev.p !== it.p) m *= 1.5;
+    return m;
+  };
+
   R.delay = function (it, prev) {
     var base = 60000 / this.wpm;
+    if (it.m != null) return base * it.m;   // units with precomputed timing (absorb engine)
     if (it.t === 'b') {
       if (it.kind === 'image') return 3000 * 450 / this.wpm;
       var size = it.kind === 'code' ? it.text.length : it.rows.map(function (r) { return r.join(' '); }).join(' ').length;
@@ -184,7 +198,12 @@
   R.step = function (d) { this.seek(this.cur + d); };
   R.show = function () { var c = this.cur; if (this.onShow) this.onShow(this.items[c], c); };
   R.emit = function () { if (this.onState) this.onState(this); };
-  R.msLeft = function () { return Math.max(0, this.items.length - Math.max(this.cur, 0)) * 60000 / this.wpm * 1.3; };
+  R.msLeft = function () {
+    var it = this.items, c = Math.max(this.cur, 0), base = 60000 / this.wpm, ms = 0;
+    if (!it.length || it[0].m == null && !(it[c] && it[c].m != null)) return Math.max(0, it.length - c) * base * 1.3;
+    for (var k = c; k < it.length; k++) ms += it[k].m != null ? it[k].m * base : 3000;
+    return ms;
+  };
 
   A.Reader = Reader;
 })(typeof window !== 'undefined' ? (window.Absorber = window.Absorber || {}) : module.exports);

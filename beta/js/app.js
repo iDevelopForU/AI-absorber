@@ -14,7 +14,8 @@
   var BASES = { anthropic: 'https://api.anthropic.com', openai: 'https://api.openai.com/v1' };
   var DEF = { provider: 'anthropic', base: BASES.anthropic, model: 'claude-sonnet-5-5', key: '', remember: false,
     shape: true, blockMode: 'hold', rewind: true, wpm: 450, size: 'm',
-    bridge: 'http://127.0.0.1:7717', bridgeOn: false, autoplayFeed: true, ocr: 'auto' };
+    bridge: 'http://127.0.0.1:7717', bridgeOn: false, autoplayFeed: true, ocr: 'auto',
+    chunks: true, adaptive: true, importance: 'basic', aiSummary: true };
   var S = Object.assign({}, DEF, store.get(KEY + 'settings', {}));
   // v0.3 raised the default speed from 350 to 450 wpm; move people who never changed it.
   if (!S.v3) { if (S.wpm === 350) S.wpm = 450; S.v3 = true; }
@@ -41,6 +42,21 @@
   /* ---------- state ---------- */
   var doc = { title: '', key: '', streaming: false };
   var spans = [], paraEls = {}, rendered = 0, lastOn = null, lastShown = null, docItems = [];
+  /* Beta: the reader plays units (single words or phrases with their own timing) built from docItems. */
+  var units = [], ai = { scores: {}, toS: -1, busy: false, failed: false };
+  function absorbOpts(final) {
+    return { chunks: S.chunks, adaptive: S.adaptive, importance: S.importance, aiScores: ai.scores, final: final };
+  }
+  function build(final) { units = A.buildUnits(docItems, absorbOpts(final)); return units; }
+  function wordIdx() { var u = units[reader.cur]; return u ? u.i0 : 0; }
+  /* Rebuild after a setting changes, staying on the same word. */
+  function rebuild() {
+    if (!docItems.length) return;
+    var wi = wordIdx(), was = reader.playing;
+    build(!doc.streaming);
+    reader.load(units, { start: A.unitOf(units, wi), streaming: !!doc.streaming });
+    if (was) reader.play();
+  }
   var history = [], controller = null;
   var live = { on: false, es: null, st: null, cur: null, ids: {}, got: {}, resync: {}, titles: {}, starts: [], url: '' };
 
@@ -112,6 +128,7 @@
   function blockText(it) { return it.kind === 'image' ? (it.alt || '') : it.kind === 'code' ? it.text : it.rows.map(function (r) { return r.join('\t'); }).join('\n'); }
 
   function onShow(it, i) {
+    summaryOpen = false;
     lastShown = it;
     if (!it) { blockEl.hidden = true; wordEl.hidden = false; stage.classList.remove('blockmode'); setWord(''); return; }
     if (it.t === 'w') {
@@ -126,18 +143,75 @@
       $('copyBlock').hidden = it.kind === 'image';
       blockBody.scrollTop = 0;
     }
-    highlight(i, !reader.playing);
+    highlight(it.i0 != null ? it.i0 : i, it.i1 != null ? it.i1 : i, !reader.playing);
     scrub.value = i;
+    maybeAnalyze(it);
     var pg = doc.pages ? A.pageOf(doc.pages, it.o) : 0;
     $('left').textContent = (pg ? 'p. ' + pg + '/' + doc.pages.length + ' · ' : '') + fmt(reader.msLeft());
     if (i % 25 === 0) savePos();
   }
 
-  function highlight(i, center) {
-    if (lastOn) lastOn.classList.remove('on');
-    lastOn = spans[i] || null;
+  var lastOnList = [];
+  /* ---------- Beta: AI pacing and "what's ahead" ---------- */
+  var summaryOpen = false;
+  function llmCfg() { return { provider: S.provider, base: S.base, key: S.key, model: S.model }; }
+  function maybeAnalyze(it, first) {
+    if (S.importance !== 'ai' || !it || doc.streaming || ai.busy || ai.failed || !docItems.length) return;
+    if (!first && ai.toS < 0) return;   // the first window (with its summary) is requested on open
+    if (!S.model || (S.provider === 'anthropic' && !S.key)) {
+      ai.failed = true;
+      if (first) notice('AI pacing needs a model and key in Settings → Model. Using Basic pacing until then.', 8000);
+      return;
+    }
+    var lastS = docItems[docItems.length - 1].s;
+    if (!first && ai.toS >= 0 && it.s < ai.toS - 15) return;   // fetch the next window when close to the end of this one
+    var from = ai.toS >= 0 ? ai.toS + 1 : it.s;
+    if (from > lastS) return;
+    ai.busy = true;
+    var forItems = docItems, wantSum = !!first && S.aiSummary;
+    A.aiAnalyze(docItems, from, llmCfg(), wantSum).then(function (r) {
+      ai.busy = false;
+      if (docItems !== forItems) return;
+      Object.assign(ai.scores, r.scores); ai.toS = r.toS;
+      build(true); reader.update(units, true);
+      if (wantSum && r.summary.length) showSummary(r.summary);
+    }).catch(function (e) {
+      ai.busy = false; ai.failed = true;
+      notice('AI pacing unavailable (' + String(e && e.message || e).slice(0, 120) + '). Using Basic pacing.', 9000);
+    });
+  }
+  function showSummary(list) {
+    // In the full text: a card at the top of the section ahead.
+    var card = document.createElement('div'); card.className = 'aisum';
+    var h = document.createElement('strong'); h.textContent = 'What\u2019s ahead';
+    var ul = document.createElement('ul');
+    list.forEach(function (x) { var li = document.createElement('li'); li.textContent = x; ul.appendChild(li); });
+    card.append(h, ul);
+    var old = ctx.querySelector('.aisum'); if (old) old.remove();
+    var at = spans[wordIdx()]; var host = at && at.closest('p, .ch, .cblock');
+    if (host) host.before(card); else ctx.prepend(card);
+    // On the stage, before reading starts.
+    if (reader.playing) return;
+    summaryOpen = true;
+    wordEl.hidden = true; blockEl.hidden = false; stage.classList.add('blockmode');
+    blockKind.textContent = 'What\u2019s ahead · AI summary';
+    blockBody.replaceChildren(ul.cloneNode(true));
+    blockBody.firstChild.className = 'sumlist';
+    $('copyBlock').hidden = true;
+    $('continue').hidden = false; $('continue').textContent = 'Start reading';
+  }
+  function hideSummary(silent) {
+    if (!summaryOpen) return;
+    summaryOpen = false;
+    if (!silent) reader.show();
+  }
+
+  function highlight(a, b, center) {
+    lastOnList.forEach(function (el) { el.classList.remove('on'); });
+    lastOnList = [];
+    for (var k = a; k <= b; k++) if (spans[k]) { spans[k].classList.add('on'); lastOnList.push(spans[k]); }
+    lastOn = spans[a] || null;
     if (!lastOn) return;
-    lastOn.classList.add('on');
     var top = lastOn.offsetTop, h = ctx.clientHeight;
     if (center || top < ctx.scrollTop + 20 || top > ctx.scrollTop + h - 60) ctx.scrollTop = top - h / 3;
   }
@@ -182,6 +256,7 @@
     else if (!r.items.length) h = doc.streaming ? 'Waiting for the model…' : 'Paste text, open a file or ask the AI';
     else if (!r.playing) h = 'Tap to play · swipe right or ← to go back';
     hintEl.textContent = h;
+    if (summaryOpen) return;
     $('continue').hidden = !(lastShown && lastShown.t === 'b');
     $('continue').textContent = r.atBlock ? 'Continue' : 'Next';
   }
@@ -194,7 +269,7 @@
   var lastSaved = -1;
   function savePos() {
     if (!doc.libId || doc.streaming || !docItems.length) return;
-    var i = reader.cur;
+    var i = wordIdx();
     if (i === lastSaved && !reader.ended) return;
     lastSaved = i;
     A.lib.patch(doc.libId, { pos: A.makePos(docItems, i), opened: Date.now(), done: reader.ended });
@@ -213,11 +288,17 @@
     store.set(KEY + 'last', rec ? rec.id : '');
     docItems = items; lastSaved = -1;
     anchor = A.anchorFor(items);
+    ai = { scores: {}, toS: -1, busy: false, failed: false };
+    hideSummary(true);
     $('docTitle').textContent = title;
     rendered = 0; renderContext(items);
     var start = 0;
     if (rec && rec.pos && !rec.done) start = sentenceStart(items, A.findPos(items, rec.pos));
-    reader.load(items, { start: start });
+    build(true);
+    reader.load(units, { start: A.unitOf(units, start) });
+    // Word frequencies load in the background; re-time once they arrive.
+    if (S.adaptive) { var forItems = docItems; A.loadFreq(A.langOf(items)).then(function () { if (docItems === forItems) { build(true); reader.update(units, true); } }); }
+    if (S.importance === 'ai' && !/^Welcome/.test(title)) maybeAnalyze(units[reader.cur], true);
     if (rec) {
       A.lib.patch(rec.id, { opened: Date.now(), words: items.length });
       if (start > 0) {
@@ -241,6 +322,7 @@
     docItems = [];
     $('docTitle').textContent = title;
     rendered = 0; renderContext([]);
+    units = []; ai = { scores: {}, toS: -1, busy: false, failed: false }; hideSummary(true);
     reader.load([], { streaming: true });
     if (opt.autoplay !== false) reader.play();
     var text = '';
@@ -251,12 +333,17 @@
         text += t;
         if (my !== streamId) return;
         var items = A.parse(A.safe(text, false));
-        if (items.length !== docItems.length) { docItems = items; if (items.length < 300) anchor = A.anchorFor(items); renderContext(items); reader.update(items, false); }
+        if (items.length !== docItems.length) {
+          docItems = items;
+          if (items.length < 300) { anchor = A.anchorFor(items); if (S.adaptive) A.loadFreq(A.langOf(items)); }
+          renderContext(items);
+          build(/\n\n$/.test(text)); reader.update(units, false);
+        }
       },
       end: function () {
         if (my !== streamId) return text;
         doc.streaming = false;
-        docItems = A.parse(text); renderContext(docItems); reader.update(docItems, true);
+        docItems = A.parse(text); renderContext(docItems); build(true); reader.update(units, true);
         return text;
       }
     };
@@ -477,7 +564,11 @@
   $('play').addEventListener('click', function () { reader.toggle(); if (!reader.playing) savePos(); });
   $('back').addEventListener('click', function () { reader.backSentence(); });
   $('fwd').addEventListener('click', function () { reader.fwdSentence(); });
-  $('continue').addEventListener('click', function (e) { e.stopPropagation(); if (reader.atBlock) reader.play(); else reader.step(1); });
+  $('continue').addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (summaryOpen) { hideSummary(); reader.play(); return; }
+    if (reader.atBlock) reader.play(); else reader.step(1);
+  });
   $('copyBlock').addEventListener('click', function (e) {
     e.stopPropagation();
     if (!lastShown || lastShown.t !== 'b') return;
@@ -490,7 +581,7 @@
   scrub.addEventListener('input', function () { reader.seek(+scrub.value); });
   ctx.addEventListener('click', function (e) {
     var t = e.target.closest('[data-i]');
-    if (t) reader.seek(+t.dataset.i);
+    if (t) reader.seek(A.unitOf(units, +t.dataset.i));
   });
 
   var tx = null, ty = null, swiped = false;
@@ -520,6 +611,7 @@
     else if (k === 'ArrowRight') e.shiftKey ? reader.step(1) : reader.fwdSentence();
     else if (k === 'ArrowUp') setWpm(S.wpm + 25);
     else if (k === 'ArrowDown') setWpm(S.wpm - 25);
+    else if (k === 'Enter' && summaryOpen) { hideSummary(); reader.play(); }
     else if (k === 'Enter' && reader.atBlock) reader.play();
     else used = false;
     if (used) e.preventDefault();
@@ -647,7 +739,7 @@
     if (!live.st || !live.st.alive() || !live.starts.length) return;
     var off = live.starts[live.starts.length - 1];
     var idx = A.parse(A.safe(live.st.text().slice(0, off), true)).length;
-    reader.seek(idx); if (!reader.playing) reader.play();
+    reader.seek(A.unitOf(units, idx)); if (!reader.playing) reader.play();
   });
   document.addEventListener('visibilitychange', function () { if (document.hidden) { reader.pause(); savePos(); } });
   window.addEventListener('pagehide', savePos);
@@ -658,6 +750,8 @@
     $('remember').checked = S.remember; $('shape').checked = S.shape; $('blockMode').value = S.blockMode;
     $('rewind').checked = S.rewind; $('size').value = S.size;
     $('bridge').value = S.bridge; $('autoplayFeed').checked = S.autoplayFeed; $('ocr').value = S.ocr;
+    $('chunks').value = S.chunks ? '1' : '0'; $('adaptive').value = S.adaptive ? '1' : '0';
+    $('importance').value = S.importance; $('aiSummary').checked = S.aiSummary;
     stage.classList.remove('size-s', 'size-m', 'size-l'); stage.classList.add('size-' + S.size);
     $('wpmOut').textContent = S.wpm;
   }
@@ -676,6 +770,20 @@
       saveSettings(); fillSettings();
     });
   });
+
+  /* Beta: absorb settings */
+  $('chunks').addEventListener('change', function () { S.chunks = this.value === '1'; saveSettings(); rebuild(); });
+  $('adaptive').addEventListener('change', function () {
+    S.adaptive = this.value === '1'; saveSettings();
+    if (S.adaptive && docItems.length) A.loadFreq(A.langOf(docItems)).then(rebuild); else rebuild();
+  });
+  $('importance').addEventListener('change', function () {
+    S.importance = this.value; saveSettings();
+    ai = { scores: {}, toS: -1, busy: false, failed: false };
+    rebuild();
+    if (S.importance === 'ai') maybeAnalyze(units[reader.cur], true);
+  });
+  $('aiSummary').addEventListener('change', function () { S.aiSummary = this.checked; saveSettings(); });
 
   /* ---------- start ---------- */
   fillSettings();

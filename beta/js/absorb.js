@@ -1,0 +1,197 @@
+/* AI Absorber Beta — absorb faster.
+ *
+ * Turns parsed words into display units for the reader, each with its own timing:
+ *  1. Per-word timing: common words faster, rare words, names and numbers slower
+ *     (rank in the top-30,000 word lists for English / Russian). Normalised so the
+ *     average speed still matches the wpm setting.
+ *  2. Phrase mode: 2–3 words per view (~13 characters), split at punctuation, never
+ *     separating a short function word ("the", "в") from the word after it.
+ *  3. Importance pacing: key sentences slower, filler faster.
+ *     Basic = on-device cues (numbers, negations, conclusions, first sentence of a paragraph,
+ *     filler phrases). AI = scores from the user's model, plus a short summary of what's ahead.
+ *
+ * A unit: { t:'w', w, h, p, s, o, n, i0, i1, m, imp }  (i0..i1 = word items it covers,
+ * m = time in multiples of 60000/wpm). Blocks pass through unchanged with i0 = i1.
+ */
+(function (A) {
+  'use strict';
+  var FREQ = {}, LOADING = {};
+  var LETTER = /\p{L}/u;
+
+  var FUNC = {
+    en: 'a an the of to in on at for with by from and or but as is are was were be been it its this that these those not no i you he she we they my your his her our their than then so if into over under about up out do does did has have had will would can could should may might just very also'.split(' '),
+    ru: 'в во на и с со по к ко за от о об обо из у для а но что как не ни же ли бы то это его её ее их мы вы он она оно они я ты при до без под над про через или да уже ещё еще так там тут вот все всё был была были'.split(' ')
+  };
+  var CUES = {
+    key: /\b(important|key|must|critical|essential|therefore|thus|in conclusion|result(s|ed)?|means|decid(e|ed|ion)|recommend|warning|deadline)\b|важн|главн|необходим|следовательно|итак|поэтому|вывод|результат|решени|рекоменд|внимание|срок/i,
+    filler: /\b(for example|for instance|in other words|as (we|I) (mentioned|said)|basically|of course|it is worth noting|needless to say|as you can see|that said)\b|например|другими словами|как уже (говорил|сказан|упомина)|в общем|конечно|стоит отметить|само собой/i,
+    neg: /\b(not|no|never|none|nothing|without|cannot|can't|won't|don't|doesn't|isn't)\b|(^|[\s«"(])(не|нет|никогда|ничего|без|нельзя)(?=[\s,.!?»")]|$)/i,
+    num: /\d/
+  };
+
+  A.langOf = function (items) {
+    var cyr = 0, lat = 0, seen = 0;
+    for (var i = 0; i < items.length && seen < 3000; i++) {
+      var w = items[i].w; if (!w) continue; seen++;
+      if (/[Ѐ-ӿ]/.test(w)) cyr++; else if (/[A-Za-z]/.test(w)) lat++;
+    }
+    return cyr > lat ? 'ru' : 'en';
+  };
+
+  A.loadFreq = function (lang) {
+    if (FREQ[lang]) return Promise.resolve(FREQ[lang]);
+    if (LOADING[lang]) return LOADING[lang];
+    LOADING[lang] = fetch('data/freq-' + lang + '.txt')
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .catch(function () { return ''; })
+      .then(function (t) {
+        var m = new Map();
+        t.split('\n').forEach(function (w, i) { if (w) m.set(w, i); });
+        FREQ[lang] = m; return m;
+      });
+    return LOADING[lang];
+  };
+
+  function core(w) { return w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''); }
+
+  /* Frequency factor for one word (before normalisation). */
+  function freqFactor(it, prevSameSentence, map) {
+    var w = it.w, c = core(w);
+    if (!c || !LETTER.test(c)) return 1;
+    if (/\d/.test(c)) return 1.15;
+    var r = map.get(c);
+    if (r == null && c.indexOf('ё') >= 0) r = map.get(c.replace(/ё/g, 'е'));
+    if (r == null) {
+      // Not in the top 30,000: a name if capitalised mid-sentence, otherwise a rare word.
+      var cap = /^[^\p{L}]*\p{Lu}/u.test(w);
+      return cap && prevSameSentence ? 1.2 : 1.3;
+    }
+    return r < 100 ? 0.75 : r < 1000 ? 0.9 : r < 5000 ? 1 : r < 15000 ? 1.12 : 1.22;
+  }
+
+  /* Basic importance from on-device cues: 1 = skim, 2 = normal, 3 = key. */
+  function basicImportance(text, firstInPara, heading) {
+    if (heading) return 3;
+    var s = 2;
+    if (CUES.num.test(text) || CUES.neg.test(text) || CUES.key.test(text) || firstInPara) s = 3;
+    else if (CUES.filler.test(text)) s = 1;
+    return s;
+  }
+  var IMP_FACTOR = { 1: 0.72, 2: 1, 3: 1.2 };
+
+  /* Build display units from parsed items.
+   * opt: { chunks, adaptive, importance: 'off'|'basic'|'ai', aiScores: {s: 1..3}, lang, final } */
+  A.buildUnits = function (items, opt) {
+    opt = opt || {};
+    var lang = opt.lang || A.langOf(items);
+    var map = opt.adaptive && FREQ[lang] ? FREQ[lang] : null;
+    var func = FUNC[lang] || FUNC.en;
+    var LIMIT = 13;
+
+    // Sentences: text, first-in-paragraph, heading, complete?
+    var sent = {}, order = [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (it.t !== 'w') continue;
+      var x = sent[it.s];
+      if (!x) { x = sent[it.s] = { words: [], first: i === 0 || items[i - 1].p !== it.p, h: it.h, last: i }; order.push(it.s); }
+      x.words.push(it.w); x.last = i;
+    }
+    var lastIdx = items.length - 1;
+    function importance(s) {
+      if (opt.importance === 'ai' && opt.aiScores && opt.aiScores[s]) return opt.aiScores[s];
+      if (opt.importance === 'off') return 2;
+      var x = sent[s];
+      // A sentence still being written gets a neutral score until it's complete.
+      if (!opt.final && x.last === lastIdx) return 2;
+      return basicImportance(x.words.join(' '), x.first, x.h);
+    }
+
+    // Per-word factors, with frequency normalised to an average of 1.
+    var f = new Array(items.length), sum = 0, cnt = 0;
+    for (i = 0; i < items.length; i++) {
+      it = items[i];
+      if (it.t !== 'w') continue;
+      var prev = items[i - 1];
+      var base = A.wordFactor(it, prev);
+      var ff = map ? freqFactor(it, prev && prev.t === 'w' && prev.s === it.s, map) : 1;
+      f[i] = { base: base, ff: ff };
+      sum += ff; cnt++;
+    }
+    var norm = cnt ? sum / cnt : 1;
+
+    var units = [];
+    i = 0;
+    while (i < items.length) {
+      it = items[i];
+      if (it.t !== 'w') { units.push(Object.assign({}, it, { i0: i, i1: i })); i++; continue; }
+      var j = i, text = it.w;
+      if (opt.chunks) {
+        while (j - i < 2) {
+          var cur = items[j].w;
+          var nx = items[j + 1];
+          // Numbers written with space groups ("40 000") always stay together.
+          var numGroup = nx && nx.t === 'w' && /\d$/.test(cur) && /^\d{3}(?!\d)/.test(nx.w);
+          if (/[,;:.!?…—–)»"”]$/.test(cur) && !numGroup) break;
+          if (!nx) { if (!opt.final) j = -1; break; }  // can't decide yet while streaming
+          if (nx.t !== 'w' || nx.s !== it.s || nx.p !== it.p || nx.h !== it.h) break;
+          if (numGroup) { text += ' ' + nx.w; j++; continue; }
+          var glue = func.indexOf(core(cur)) >= 0 && core(cur).length <= 4;
+          var len = text.length + 1 + nx.w.length;
+          if (len > LIMIT && !(glue && len <= LIMIT + 6)) break;
+          text += ' ' + nx.w; j++;
+        }
+        if (j < 0) break;
+      }
+      var m = 0;
+      for (var k = i; k <= j; k++) m += f[k].base * (f[k].ff / norm);
+      var imp = importance(it.s);
+      m *= IMP_FACTOR[imp];
+      units.push({ t: 'w', w: text, h: it.h, p: it.p, s: it.s, o: it.o, n: it.n, i0: i, i1: j, m: m, imp: imp });
+      i = j + 1;
+    }
+    return units;
+  };
+
+  /* Index of the unit containing word item wi. */
+  A.unitOf = function (units, wi) {
+    var lo = 0, hi = units.length - 1;
+    if (hi < 0) return 0;
+    while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (units[mid].i0 <= wi) lo = mid; else hi = mid - 1; }
+    return lo;
+  };
+
+  /* ---------- AI: importance scores + summary of what's ahead ---------- */
+  A.aiAnalyze = function (items, fromS, llm, wantSummary, maxWords) {
+    maxWords = maxWords || 2500;
+    var lines = [], words = 0, lastS = fromS, curS = null, buf = [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (it.t !== 'w' || it.s < fromS) continue;
+      if (it.s !== curS) {
+        if (buf.length) { lines.push('[' + curS + '] ' + buf.join(' ')); lastS = curS; }
+        if (words >= maxWords) { buf = []; break; }
+        curS = it.s; buf = [];
+      }
+      buf.push(it.w); words++;
+    }
+    if (buf.length) { lines.push('[' + curS + '] ' + buf.join(' ')); lastS = curS; }
+    if (!lines.length) return Promise.resolve({ scores: {}, summary: [], toS: fromS });
+    var prompt = 'Rate each numbered sentence below for how important it is to understanding the text:\n' +
+      '3 = key point, fact, number, decision or conclusion\n2 = normal\n1 = filler, repetition, example or aside that can be skimmed\n' +
+      (wantSummary ? 'Also summarise these sentences in at most 3 short bullet points, in the same language as the text.\n' : '') +
+      'Reply with JSON only, no prose: {"summary": ["..."], "scores": {"<number>": 1|2|3}}\n\n' + lines.join('\n');
+    var out = '';
+    return A.streamChat({
+      provider: llm.provider, base: llm.base, key: llm.key, model: llm.model, maxTokens: 4096,
+      system: 'You help a speed-reading app decide pacing. Answer with compact JSON only.',
+      messages: [{ role: 'user', content: prompt }], onText: function (t) { out += t; }
+    }).then(function () {
+      var a = out.indexOf('{'), b = out.lastIndexOf('}');
+      var j = JSON.parse(out.slice(a, b + 1));
+      var scores = {};
+      Object.keys(j.scores || {}).forEach(function (k) { var v = +j.scores[k]; if (v >= 1 && v <= 3) scores[+k] = v; });
+      return { scores: scores, summary: (j.summary || []).filter(function (x) { return typeof x === 'string'; }).slice(0, 3), toS: lastS };
+    });
+  };
+})(window.Absorber = window.Absorber || {});

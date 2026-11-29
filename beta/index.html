@@ -126,6 +126,22 @@
   <label class="field">API key<input id="key" type="password" spellcheck="false" autocomplete="off" placeholder="Not needed for local models"></label>
   <label class="check"><input type="checkbox" id="remember"> Remember the key in this browser</label>
   <label class="check"><input type="checkbox" id="shape"> Ask the model to write for speed reading</label>
+  <h3>Absorb faster (new, testing in Beta)</h3>
+  <label class="field">Show
+    <select id="chunks"><option value="1">Short phrases (2–3 words at a time)</option><option value="0">One word at a time</option></select>
+  </label>
+  <label class="field">Word timing
+    <select id="adaptive"><option value="1">Adaptive: rare words, names and numbers get more time</option><option value="0">Even</option></select>
+  </label>
+  <label class="field">Pacing by importance
+    <select id="importance">
+      <option value="basic">Basic: slower on key sentences, faster on filler (on this device)</option>
+      <option value="ai">AI: your model rates each sentence (uses the model above)</option>
+      <option value="off">Off</option>
+    </select>
+  </label>
+  <label class="check"><input type="checkbox" id="aiSummary"> With AI pacing, start with a short summary of what's ahead</label>
+  <p class="sub">Your average speed stays at the wpm you set; only how it's spread across words and sentences changes.</p>
   <h3>Live feed from Claude Code and OpenCode</h3>
   <p class="sub">Run <code>npx github:iDevelopForU/AI-absorber</code> on your computer, then connect.</p>
   <label class="field">Bridge address<input id="bridge" type="url" spellcheck="false" autocomplete="off"></label>
@@ -153,6 +169,7 @@
 <script src="js/pdf.js"></script>
 <script src="js/library.js"></script>
 <script src="js/llm.js"></script>
+<script src="js/absorb.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

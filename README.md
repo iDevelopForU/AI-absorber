@@ -23,7 +23,15 @@ Prose flashes one word at a time (RSVP), with the eye's focus letter fixed in pl
 | **Stable** | https://idevelopforu.github.io/AI-absorber/ | everyday reading |
 | **Beta** | https://idevelopforu.github.io/AI-absorber/beta/ | new ideas being tested |
 
-Beta has an orange **Beta** badge, and its **own settings and Library**, so experiments never touch your real books and bookmarks. Switch between them from **Settings → Version**. With the bridge running, Beta is also at http://127.0.0.1:7717/beta/.
+Beta has an orange **Beta** badge, and its **own settings and Library**, so experiments never touch your real books and bookmarks.
+
+**In Beta now** (Settings → *Absorb faster*):
+
+- **Short phrases**: 2–3 words at a time (about 13 characters), split at punctuation. Small words like "the" or "в" are kept with the next word, and numbers like "40 000" stay whole.
+- **Adaptive word timing**: common words go faster; rare words, names and numbers get more time. This is based on the top 30,000 English and Russian words from [wordfreq](https://github.com/rspeer/wordfreq) (CC BY-SA 4.0). Your average speed still matches the wpm you set.
+- **Pacing by importance**: slower on key sentences (numbers, negations, decisions, the first sentence of a paragraph, headings), faster through filler ("for example", "в общем").
+  - **Basic** works on the device.
+  - **AI** asks your model (Settings → Model) to rate each sentence, a section at a time as you read, and can open with a 3-point summary of what's ahead. Switch between them from **Settings → Version**. With the bridge running, Beta is also at http://127.0.0.1:7717/beta/.
 
 For developers, new features go into `beta/` first:
 

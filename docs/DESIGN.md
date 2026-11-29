@@ -165,3 +165,17 @@ Images are a third kind of block, alongside code and tables: `{ t:'b', kind:'ima
 - Because both share an origin, storage is per channel. `window.ABSORBER_CHANNEL = 'beta'` (set only in `beta/index.html`) switches localStorage keys from `absorber.*` to `absorber-beta.*`, and the Library database from `absorber-library` to `absorber-library-beta`. Stable keeps the original names, so existing users are unaffected.
 - `scripts/beta.mjs fork` copies Stable to `beta/` and applies the Beta title, badge and channel marker. `promote` copies `beta/` back and removes them. A fork followed by a promote leaves Stable byte-identical, which is tested.
 - The bridge serves both (`/` and `/beta/`). The Claude Desktop extension stays on Stable until a Beta feature needs it there.
+
+## 11. Beta: absorbing faster
+
+The reader plays **units** built from the parsed words (`beta/js/absorb.js`). The full text, bookmarks and tap-to-jump still work on word indices: each unit records the word range `i0..i1`. A unit's time is `m × 60000/wpm`, with `m` the sum of its words' factors:
+
+| Factor | What it does |
+|---|---|
+| Base | The existing punctuation, length, digit, heading and paragraph-start multipliers (`A.wordFactor`). |
+| Frequency | The word's rank in the top 30,000 (wordfreq, en/ru): under 100 ×0.75, under 1k ×0.9, under 5k ×1, under 15k ×1.12, otherwise ×1.22. Words outside the list get ×1.3, or ×1.2 if capitalised mid-sentence (a likely name). Digits get ×1.15. This factor is normalised to a mean of 1 over the document, so the overall wpm is unchanged. |
+| Importance | Score 1/2/3 → ×0.72 / 1 / 1.2, per sentence. **Basic** cues: digits, negations, key or conclusion words, first sentence of a paragraph, headings → 3; filler phrases → 1. **AI**: the model rates numbered sentences in windows of about 2,500 words (JSON scores), fetched as reading approaches the end of each window. The first window can include a summary of up to 3 bullets, shown on the stage before reading and as a card in the full text. Unscored sentences fall back to Basic. |
+
+**Phrases.** Units are built greedily, up to 3 words or about 13 characters, within one sentence, paragraph and heading level. They break after punctuation. A function word of 4 letters or fewer joins the next word even past the limit (up to +6 characters). Space-grouped numbers always join. While streaming, a phrase that could still grow is held until the next word arrives, or until the message ends. Earlier units never change, so the reader's position stays valid.
+
+**Tested (synthetic text):** phrase grouping in English and Russian; total time preserved within 2% with adaptive timing, and about 5% saved by Basic importance on a filler-heavy sample; AI scores and summary through a mock endpoint; bookmarks with phrases; live-feed message ends; no clipped phrases at 360/390 px.

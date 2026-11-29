@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BETA = path.join(ROOT, 'beta');
-const PARTS = ['css', 'js'];
+const PARTS = ['css', 'js', 'data'];
 
 function copyDir(from, to) {
   fs.rmSync(to, { recursive: true, force: true });
@@ -35,11 +35,11 @@ function toStable(html) {
 const cmd = process.argv[2];
 if (cmd === 'fork') {
   fs.mkdirSync(BETA, { recursive: true });
-  for (const p of PARTS) copyDir(path.join(ROOT, p), path.join(BETA, p));
+  for (const p of PARTS) if (fs.existsSync(path.join(ROOT, p))) copyDir(path.join(ROOT, p), path.join(BETA, p));
   fs.writeFileSync(path.join(BETA, 'index.html'), toBeta(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')));
   console.log('Stable copied to beta/.');
 } else if (cmd === 'promote') {
-  for (const p of PARTS) copyDir(path.join(BETA, p), path.join(ROOT, p));
+  for (const p of PARTS) if (fs.existsSync(path.join(BETA, p))) copyDir(path.join(BETA, p), path.join(ROOT, p));
   fs.writeFileSync(path.join(ROOT, 'index.html'), toStable(fs.readFileSync(path.join(BETA, 'index.html'), 'utf8')));
   console.log('beta/ promoted to Stable. Review the diff, then commit.');
 } else {

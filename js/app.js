@@ -4,6 +4,9 @@
   // Looks in the floating window too, since the reader can be moved there.
   var $ = function (id) { return document.getElementById(id) || (leftEl && leftEl.querySelector('#' + id)); };
   var leftEl = null;
+  /* Stable and Beta share a website, so Beta keeps its own settings and Library. */
+  var CHANNEL = window.ABSORBER_CHANNEL || 'stable';
+  var KEY = CHANNEL === 'stable' ? 'absorber.' : 'absorber-' + CHANNEL + '.';
   var store = {
     get: function (k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -12,10 +15,10 @@
   var DEF = { provider: 'anthropic', base: BASES.anthropic, model: 'claude-sonnet-5-5', key: '', remember: false,
     shape: true, blockMode: 'hold', rewind: true, wpm: 450, size: 'm',
     bridge: 'http://127.0.0.1:7717', bridgeOn: false, autoplayFeed: true, ocr: 'auto' };
-  var S = Object.assign({}, DEF, store.get('absorber.settings', {}));
+  var S = Object.assign({}, DEF, store.get(KEY + 'settings', {}));
   // v0.3 raised the default speed from 350 to 450 wpm; move people who never changed it.
   if (!S.v3) { if (S.wpm === 350) S.wpm = 450; S.v3 = true; }
-  function saveSettings() { var c = Object.assign({}, S); if (!c.remember) c.key = ''; store.set('absorber.settings', c); }
+  function saveSettings() { var c = Object.assign({}, S); if (!c.remember) c.key = ''; store.set(KEY + 'settings', c); }
 
   var DEMO = [
     '# How AI Absorber reads',
@@ -207,7 +210,7 @@
     var rec = opt.rec || null;
     doc = { title: title, libId: rec ? rec.id : '', pages: rec && rec.pages || null, streaming: false };
     resetImages(rec ? rec.images : opt.images);
-    store.set('absorber.last', rec ? rec.id : '');
+    store.set(KEY + 'last', rec ? rec.id : '');
     docItems = items; lastSaved = -1;
     anchor = A.anchorFor(items);
     $('docTitle').textContent = title;
@@ -234,7 +237,7 @@
     savePos();
     doc = { title: title, streaming: true };
     resetImages(null);
-    store.set('absorber.last', '');
+    store.set(KEY + 'last', '');
     docItems = [];
     $('docTitle').textContent = title;
     rendered = 0; renderContext([]);
@@ -676,7 +679,7 @@
 
   /* ---------- start ---------- */
   fillSettings();
-  var lastBook = store.get('absorber.last', '');
+  var lastBook = store.get(KEY + 'last', '');
   loadDoc('Welcome — tap the word to start', DEMO);
   (function () {
     var last = lastBook;

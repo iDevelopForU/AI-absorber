@@ -1,0 +1,708 @@
+/* AI Absorber — UI wiring. */
+(function (A) {
+  'use strict';
+  // Looks in the floating window too, since the reader can be moved there.
+  var $ = function (id) { return document.getElementById(id) || (leftEl && leftEl.querySelector('#' + id)); };
+  var leftEl = null;
+  /* Stable and Beta share a website, so Beta keeps its own settings and Library. */
+  var CHANNEL = window.ABSORBER_CHANNEL || 'stable';
+  var KEY = CHANNEL === 'stable' ? 'absorber.' : 'absorber-' + CHANNEL + '.';
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+  var BASES = { anthropic: 'https://api.anthropic.com', openai: 'https://api.openai.com/v1' };
+  var DEF = { provider: 'anthropic', base: BASES.anthropic, model: 'claude-sonnet-5-5', key: '', remember: false,
+    shape: true, blockMode: 'hold', rewind: true, wpm: 450, size: 'm',
+    bridge: 'http://127.0.0.1:7717', bridgeOn: false, autoplayFeed: true, ocr: 'auto' };
+  var S = Object.assign({}, DEF, store.get(KEY + 'settings', {}));
+  // v0.3 raised the default speed from 350 to 450 wpm; move people who never changed it.
+  if (!S.v3) { if (S.wpm === 350) S.wpm = 450; S.v3 = true; }
+  function saveSettings() { var c = Object.assign({}, S); if (!c.remember) c.key = ''; store.set(KEY + 'settings', c); }
+
+  var DEMO = [
+    '# How AI Absorber reads',
+    'Prose arrives one word at a time. Your eyes stay on the green letter, so there is no scanning back and forth. Commas and full stops get a short pause, and long words stay on screen a little longer.',
+    'Missed something? Tap the back button or press the left arrow to jump to the start of the sentence. Press it again to go one sentence further back. When you pause and resume, the reader replays the sentence you were in.',
+    'Too slow or too fast? Use the plus and minus buttons, or the up and down arrow keys. Each step is 25 words per minute, and your speed is remembered.',
+    'Code is different. Reading a function one word at a time is useless, so the whole block appears at once:',
+    '```js\nconst reader = new Absorber.Reader({ wpm: 450 });\nreader.load(Absorber.parse(markdown));\nreader.play();\n```',
+    'Tables are treated the same way. Here are the keys you can use:',
+    '| Key | Action |\n|---|---|\n| Space | Play or pause |\n| ← / → | Previous or next sentence |\n| Shift + ← / → | One word back or forward |\n| ↑ / ↓ | Faster or slower |\n| Enter | Continue after a block |',
+    'The full text sits alongside. Tap any word in it to jump there. You can paste an email or a Teams thread, open a PDF, EPUB or Word file, or ask a model and read the answer while it is still being written.'
+  ].join('\n\n');
+
+  /* ---------- elements ---------- */
+  var stage = $('stage'), wordEl = $('word'), wl = wordEl.children[0], wp = wordEl.children[1], wr = wordEl.children[2];
+  var blockEl = $('block'), blockBody = $('blockBody'), blockKind = $('blockKind'), ctx = $('context'), scrub = $('scrub');
+  var hintEl = $('hint'), main = document.querySelector('.app');
+  leftEl = document.querySelector('.left');
+
+  /* ---------- state ---------- */
+  var doc = { title: '', key: '', streaming: false };
+  var spans = [], paraEls = {}, rendered = 0, lastOn = null, lastShown = null, docItems = [];
+  var history = [], controller = null;
+  var live = { on: false, es: null, st: null, cur: null, ids: {}, got: {}, resync: {}, titles: {}, starts: [], url: '' };
+
+  function hash(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
+  function fmt(ms) { var s = Math.round(ms / 1000), m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); }
+  var noticeTimer = 0;
+  function notice(msg, ms, action) {
+    var n = $('notice'); n.textContent = msg; n.hidden = false;
+    if (action) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = action.label;
+      b.addEventListener('click', function () { n.hidden = true; action.fn(); });
+      n.appendChild(b);
+    }
+    clearTimeout(noticeTimer); noticeTimer = setTimeout(function () { n.hidden = true; }, ms || 4000);
+  }
+
+  /* ---------- rendering ---------- */
+  function setWord(w, h) {
+    var pv = A.pivot(w || '');
+    wl.textContent = pv.c.slice(0, pv.k).join('');
+    wp.textContent = pv.c[pv.k] || '';
+    wr.textContent = pv.c.slice(pv.k + 1).join('');
+    wordEl.classList.toggle('head', !!h);
+    A.fitWord(wordEl, anchor);
+  }
+  var anchor = A.ANCHOR.en;
+  if (window.ResizeObserver) { var wordRO = new ResizeObserver(function () { A.fitWord(wordEl, anchor); }); wordRO.observe(stage); }
+  /* Images: img:N refers to the current document's stored images; web addresses load directly. */
+  var imgUrls = {};
+  function imgSrc(src) {
+    var m = /^img:(\d+)$/.exec(src || '');
+    if (m) {
+      var b = doc.images && doc.images[+m[1]];
+      if (!b) return '';
+      return imgUrls[m[1]] || (imgUrls[m[1]] = URL.createObjectURL(b));
+    }
+    return /^(https?:|data:image\/)/i.test(src || '') ? src : '';
+  }
+  function resetImages(images) {
+    Object.keys(imgUrls).forEach(function (k) { URL.revokeObjectURL(imgUrls[k]); });
+    imgUrls = {}; doc.images = images || null;
+  }
+  function imageNode(it) {
+    var fig = document.createElement('figure'); fig.className = 'img';
+    var src = imgSrc(it.src);
+    var cap = document.createElement('figcaption'); cap.textContent = it.alt || '';
+    if (src) {
+      var im = document.createElement('img'); im.alt = it.alt || 'Image'; im.decoding = 'async'; im.src = src;
+      im.addEventListener('error', function () { im.remove(); cap.textContent = (it.alt ? it.alt + ' — ' : '') + 'image could not be loaded'; });
+      fig.appendChild(im);
+    } else cap.textContent = (it.alt ? it.alt + ' — ' : '') + 'image not available';
+    if (cap.textContent) fig.appendChild(cap);
+    return fig;
+  }
+  function blockNode(it) {
+    if (it.kind === 'image') return imageNode(it);
+    if (it.kind === 'code') {
+      var pre = document.createElement('pre'), code = document.createElement('code');
+      code.textContent = it.text; pre.appendChild(code); return pre;
+    }
+    var t = document.createElement('table');
+    it.rows.forEach(function (r, ri) {
+      var tr = t.insertRow();
+      r.forEach(function (c) { var cell = document.createElement(ri === 0 ? 'th' : 'td'); cell.textContent = c; tr.appendChild(cell); });
+    });
+    return t;
+  }
+  function blockText(it) { return it.kind === 'image' ? (it.alt || '') : it.kind === 'code' ? it.text : it.rows.map(function (r) { return r.join('\t'); }).join('\n'); }
+
+  function onShow(it, i) {
+    lastShown = it;
+    if (!it) { blockEl.hidden = true; wordEl.hidden = false; stage.classList.remove('blockmode'); setWord(''); return; }
+    if (it.t === 'w') {
+      blockEl.hidden = true; wordEl.hidden = false; stage.classList.remove('blockmode');
+      setWord(it.w, it.h);
+    } else {
+      wordEl.hidden = true; blockEl.hidden = false; stage.classList.add('blockmode');
+      blockKind.textContent = it.kind === 'image' ? 'Image' + (it.alt ? ' · ' + it.alt : '') : it.kind === 'code'
+        ? 'Code' + (it.lang ? ' · ' + it.lang : '') + ' · ' + it.text.split('\n').length + ' lines'
+        : 'Table · ' + Math.max(0, it.rows.length - 1) + (it.rows.length === 2 ? ' row' : ' rows');
+      blockBody.replaceChildren(blockNode(it));
+      $('copyBlock').hidden = it.kind === 'image';
+      blockBody.scrollTop = 0;
+    }
+    highlight(i, !reader.playing);
+    scrub.value = i;
+    var pg = doc.pages ? A.pageOf(doc.pages, it.o) : 0;
+    $('left').textContent = (pg ? 'p. ' + pg + '/' + doc.pages.length + ' · ' : '') + fmt(reader.msLeft());
+    if (i % 25 === 0) savePos();
+  }
+
+  function highlight(i, center) {
+    if (lastOn) lastOn.classList.remove('on');
+    lastOn = spans[i] || null;
+    if (!lastOn) return;
+    lastOn.classList.add('on');
+    var top = lastOn.offsetTop, h = ctx.clientHeight;
+    if (center || top < ctx.scrollTop + 20 || top > ctx.scrollTop + h - 60) ctx.scrollTop = top - h / 3;
+  }
+
+  function renderContext(items) {
+    if (items.length < rendered || rendered === 0) {
+      ctx.replaceChildren(); spans = []; paraEls = {}; rendered = 0; lastOn = null;
+    }
+    var frag = document.createDocumentFragment(), target = rendered === 0 ? frag : ctx;
+    for (var i = rendered; i < items.length; i++) {
+      var it = items[i];
+      if (it.t === 'b') {
+        var d = document.createElement('div');
+        d.className = 'cblock'; d.dataset.i = i; d.appendChild(blockNode(it));
+        target.appendChild(d); spans[i] = d;
+        continue;
+      }
+      var pe = paraEls[it.p];
+      if (!pe) { pe = document.createElement(it.h ? 'div' : 'p'); if (it.h) pe.className = 'ch'; paraEls[it.p] = pe; target.appendChild(pe); }
+      else pe.appendChild(document.createTextNode(' '));
+      var sp = document.createElement('span'); sp.dataset.i = i; sp.textContent = it.w;
+      pe.appendChild(sp); spans[i] = sp;
+    }
+    if (target === frag) ctx.appendChild(frag);
+    rendered = items.length;
+    if (!items.length) {
+      var e = document.createElement('p'); e.className = 'empty';
+      e.textContent = doc.streaming ? 'Waiting for the first words…' : 'Nothing to read yet.';
+      ctx.replaceChildren(e);
+    }
+  }
+
+  function onState(r) {
+    document.body.classList.toggle('playing', r.playing || r.waiting);
+    leftEl.classList.toggle('playing', r.playing || r.waiting);
+    $('play').setAttribute('aria-label', r.playing || r.waiting ? 'Pause' : 'Play');
+    scrub.max = Math.max(0, r.items.length - 1);
+    var h = '';
+    if (r.atBlock) h = 'Take your time · Continue or press Enter';
+    else if (r.waiting) h = live.on ? 'All caught up · waiting for new output' : 'Waiting for the model…';
+    else if (r.ended) h = 'Finished · tap to read again';
+    else if (!r.items.length) h = doc.streaming ? 'Waiting for the model…' : 'Paste text, open a file or ask the AI';
+    else if (!r.playing) h = 'Tap to play · swipe right or ← to go back';
+    hintEl.textContent = h;
+    $('continue').hidden = !(lastShown && lastShown.t === 'b');
+    $('continue').textContent = r.atBlock ? 'Continue' : 'Next';
+  }
+
+  var reader = new A.Reader({ wpm: S.wpm, blockMode: S.blockMode, rewind: S.rewind, onShow: onShow, onState: onState,
+    onEnd: function () { savePos(); } });
+
+  /* ---------- documents ---------- */
+  /* Bookmark: library documents save a text anchor of the current word. */
+  var lastSaved = -1;
+  function savePos() {
+    if (!doc.libId || doc.streaming || !docItems.length) return;
+    var i = reader.cur;
+    if (i === lastSaved && !reader.ended) return;
+    lastSaved = i;
+    A.lib.patch(doc.libId, { pos: A.makePos(docItems, i), opened: Date.now(), done: reader.ended });
+  }
+  function sentenceStart(items, i) { var s = items[i] && items[i].s; while (i > 0 && items[i - 1].s === s) i--; return i; }
+
+  function loadDoc(title, md, opt) {
+    opt = opt || {};
+    savePos();
+    stopStream(); streamId++;
+    $('latest').hidden = true;
+    var items = A.parse(md);
+    var rec = opt.rec || null;
+    doc = { title: title, libId: rec ? rec.id : '', pages: rec && rec.pages || null, streaming: false };
+    resetImages(rec ? rec.images : opt.images);
+    store.set(KEY + 'last', rec ? rec.id : '');
+    docItems = items; lastSaved = -1;
+    anchor = A.anchorFor(items);
+    $('docTitle').textContent = title;
+    rendered = 0; renderContext(items);
+    var start = 0;
+    if (rec && rec.pos && !rec.done) start = sentenceStart(items, A.findPos(items, rec.pos));
+    reader.load(items, { start: start });
+    if (rec) {
+      A.lib.patch(rec.id, { opened: Date.now(), words: items.length });
+      if (start > 0) {
+        var pg = doc.pages ? A.pageOf(doc.pages, items[start].o) : 0;
+        notice('Back where you stopped' + (pg ? ': page ' + pg + ' of ' + doc.pages.length : '') + ', ' +
+          Math.round(start / Math.max(1, items.length - 1) * 100) + '% through. Tap the word to continue.', 7000,
+          { label: 'Start over', fn: function () { reader.seek(0); savePos(); } });
+      }
+    }
+    if (opt.autoplay) reader.play();
+  }
+
+  var streamId = 0;
+  function startStream(title, opt) {
+    opt = opt || {};
+    var my = ++streamId;
+    savePos();
+    doc = { title: title, streaming: true };
+    resetImages(null);
+    store.set(KEY + 'last', '');
+    docItems = [];
+    $('docTitle').textContent = title;
+    rendered = 0; renderContext([]);
+    reader.load([], { streaming: true });
+    if (opt.autoplay !== false) reader.play();
+    var text = '';
+    return {
+      alive: function () { return my === streamId; },
+      text: function () { return text; },
+      push: function (t) {
+        text += t;
+        if (my !== streamId) return;
+        var items = A.parse(A.safe(text, false));
+        if (items.length !== docItems.length) { docItems = items; if (items.length < 300) anchor = A.anchorFor(items); renderContext(items); reader.update(items, false); }
+      },
+      end: function () {
+        if (my !== streamId) return text;
+        doc.streaming = false;
+        docItems = A.parse(text); renderContext(docItems); reader.update(docItems, true);
+        return text;
+      }
+    };
+  }
+  function stopStream() { if (controller) { controller.abort(); controller = null; } }
+
+  /* ---------- LLM ---------- */
+  function setAsking(on) { $('send').hidden = on; $('stop').hidden = !on; }
+  function ask(prompt) {
+    if (!S.model) { notice('Add a model name in Settings first.'); openSheet('settings'); return; }
+    if (S.provider === 'anthropic' && !S.key) { notice('Add your Anthropic API key in Settings first.'); openSheet('settings'); return; }
+    closeSheets();
+    history.push({ role: 'user', content: prompt });
+    var st = startStream(prompt.length > 60 ? prompt.slice(0, 57) + '…' : prompt);
+    controller = new AbortController();
+    setAsking(true);
+    A.streamChat({ provider: S.provider, base: S.base, key: S.key, model: S.model, messages: history.slice(),
+      system: S.shape ? A.SHAPE_PROMPT : '', signal: controller.signal, onText: st.push })
+      .catch(function (e) {
+        if (e.name === 'AbortError') return;
+        var msg = e instanceof TypeError
+          ? 'Could not reach ' + S.base + '. Inside the Claude app outside calls are blocked, so run AI Absorber from GitHub Pages or your own machine. Local servers must allow this page’s origin.'
+          : 'The model returned an error: ' + e.message;
+        notice(msg, 9000);
+      })
+      .then(function () {
+        var text = st.end();
+        if (text) history.push({ role: 'assistant', content: text }); else history.pop();
+        controller = null; setAsking(false); updateAskSub();
+      });
+  }
+  function updateAskSub() {
+    var turns = history.filter(function (m) { return m.role === 'user'; }).length;
+    $('askSub').textContent = turns ? 'Follow-up · ' + turns + ' question' + (turns > 1 ? 's' : '') + ' so far in this chat.' : 'The answer streams straight into the reader.';
+  }
+  function demoStream() {
+    closeSheets();
+    var st = startStream('Simulated stream');
+    var i = 0;
+    var iv = setInterval(function () {
+      if (i >= DEMO.length) { clearInterval(iv); st.end(); return; }
+      var n = 2 + Math.floor(Math.random() * 9);
+      st.push(DEMO.slice(i, i + n)); i += n;
+    }, 45);
+    controller = { abort: function () { clearInterval(iv); st.end(); } };
+  }
+
+  /* ---------- sheets ---------- */
+  function openSheet(name) {
+    closeSheets(true);
+    $('sheet-' + name).hidden = false; $('scrim').hidden = false;
+    if (name === 'library') renderLibrary();
+    reader.pause();
+    var f = $('sheet-' + name).querySelector('textarea, input, select');
+    if (f && name !== 'settings') setTimeout(function () { f.focus(); }, 30);
+  }
+  function closeSheets(keep) {
+    document.querySelectorAll('.sheet').forEach(function (s) { s.hidden = true; });
+    if (!keep) $('scrim').hidden = true;
+  }
+  document.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () { openSheet(b.dataset.open); }); });
+  document.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', function () { closeSheets(); }); });
+  $('scrim').addEventListener('click', function () { closeSheets(); });
+
+  /* ---------- paste ---------- */
+  var pasteBag = new A.ImageBag();
+  $('pasteText').addEventListener('input', function () { if (!this.value.trim()) pasteBag = new A.ImageBag(); });
+  $('pasteText').addEventListener('paste', function (e) {
+    var cd = e.clipboardData;
+    var html = cd && cd.getData('text/html');
+    var files = cd ? Array.prototype.filter.call(cd.files || [], function (f) { return /^image\//.test(f.type); }) : [];
+    var md = html ? A.htmlStringToMd(html, { images: pasteBag }) : '';
+    if (!md && files.length) md = files.map(function (f) { return '![Pasted image](' + pasteBag.add(f) + ')'; }).join('\n\n');
+    if (!md) return;
+    e.preventDefault();
+    var ta = e.target;
+    ta.setRangeText(md, ta.selectionStart, ta.selectionEnd, 'end');
+  });
+  $('readPaste').addEventListener('click', function () {
+    var md = $('pasteText').value;
+    if (!md.trim()) { notice('Paste something first.'); return; }
+    if ($('trimPaste').checked) md = A.trimReplies(md);
+    closeSheets();
+    var first = md.trim().split('\n')[0].replace(/^#+\s*/, '').replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1') || 'Pasted text';
+    pasteBag.done().then(function (images) {
+      loadDoc(first.length > 50 ? first.slice(0, 47) + '…' : first, md, { autoplay: true, images: images });
+    });
+  });
+
+  /* ---------- files ---------- */
+  var EXTRACT_VER = { pdf: function () { return A.PDF_VERSION; } };
+  function verFor(kind) { return EXTRACT_VER[kind] ? EXTRACT_VER[kind]() : 1; }
+
+  /* Open a file: if it's already in the library (same bytes), reuse its text and bookmark. */
+  function openFile(file, ocr) {
+    if (!file) return;
+    closeSheets();
+    savePos();
+    notice('Opening ' + file.name + '…', 60000);
+    var ext = (file.name.split('.').pop() || '').toLowerCase();
+    var buf, id;
+    file.arrayBuffer().then(function (b) { buf = b; return A.fileId(b, file); })
+      .then(function (fid) { id = fid; return A.lib.get(id); })
+      .then(function (old) {
+        if (old && old.md && old.ver === verFor(ext) && !ocr) { $('notice').hidden = true; loadDoc(old.title, old.md, { rec: old }); return; }
+        return importAndStore(file, buf, id, old, ocr);
+      })
+      .catch(function (e) { notice('Could not open ' + file.name + ': ' + e.message, 8000); });
+  }
+  function importAndStore(file, buf, id, old, ocr) {
+    var ext = (file.name.split('.').pop() || '').toLowerCase();
+    return A.importFile(file, { bytes: buf, trim: $('trimPaste').checked, ocr: ocr || S.ocr,
+      onProgress: function (m) { notice(m, 120000); } })
+      .then(function (r) {
+        if (!r.md.trim()) {
+          notice('No readable text found in ' + file.name + (ext === 'pdf' && S.ocr === 'never' ? '. Turn on OCR in the Library to read scanned pages.' : '.'), 9000);
+          return;
+        }
+        var rec = {
+          id: id, title: (old && old.title) || r.title, kind: ext, size: file.size, name: file.name,
+          md: r.md, pages: r.pages || null, pageCount: r.pageCount || 0, ocrPages: r.ocrPages || 0,
+          images: (r.images || []).filter(function (b) { return b; }).length ? r.images : null,
+          ver: verFor(ext), added: (old && old.added) || Date.now(), opened: Date.now(),
+          pos: old && old.pos || null, done: false,
+          file: ext === 'pdf' && file.size <= A.lib.MAX_KEEP_FILE ? new Blob([buf], { type: 'application/pdf' }) : (old && old.file) || null
+        };
+        return A.lib.put(rec).then(function () {
+          $('notice').hidden = true;
+          loadDoc(rec.title, rec.md, { rec: rec });
+          if (r.badPages) notice(r.badPages + ' page' + (r.badPages > 1 ? 's' : '') + ' had unreadable text. Re-read with OCR from the Library if words look wrong.', 9000,
+            { label: 'Use OCR', fn: function () { reread(rec.id, 'always'); } });
+          else if (r.ocrPages) notice(r.ocrPages + ' scanned page' + (r.ocrPages > 1 ? 's were' : ' was') + ' read with OCR.', 5000);
+        });
+      });
+  }
+  /* Re-extract a stored PDF (e.g. with OCR), keeping the bookmark. */
+  function reread(id, ocr) {
+    A.lib.get(id).then(function (rec) {
+      if (!rec || !rec.file) { notice('The original file isn’t stored. Open it again to re-read it.', 6000); return; }
+      var f = new File([rec.file], rec.name || rec.title + '.pdf', { type: 'application/pdf' });
+      closeSheets();
+      notice('Re-reading ' + rec.title + '…', 120000);
+      rec.file.arrayBuffer().then(function (buf) { return importAndStore(f, buf, id, rec, ocr); })
+        .catch(function (e) { notice('Could not re-read: ' + e.message, 8000); });
+    });
+  }
+  function openFromLibrary(id) {
+    savePos();
+    A.lib.get(id).then(function (rec) {
+      if (!rec) return;
+      if (rec.ver !== verFor(rec.kind)) {
+        if (rec.file) { notice('Updating ' + rec.title + ' to the latest version (adds images)…', 60000); reread(id); return; }
+        loadDoc(rec.title, rec.md, { rec: rec });
+        notice('This copy was saved by an older version. Open the file again to add its images.', 9000,
+          { label: 'Open file', fn: function () { $('file').click(); } });
+        return;
+      }
+      closeSheets(); loadDoc(rec.title, rec.md, { rec: rec });
+    });
+  }
+
+  /* ---------- library sheet ---------- */
+  function ago(t) {
+    if (!t) return '';
+    var m = Math.round((Date.now() - t) / 60000);
+    return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago';
+  }
+  function renderLibrary() {
+    var list = $('libList');
+    A.lib.list().then(function (docs) {
+      list.replaceChildren();
+      if (!docs.length) { var e = document.createElement('p'); e.className = 'sub'; e.textContent = 'Books and files you open appear here, with your place saved.'; list.appendChild(e); return; }
+      docs.forEach(function (d) {
+        var pct = d.done ? 100 : Math.round(((d.pos && d.pos.pct) || 0) * 100);
+        var row = document.createElement('div'); row.className = 'librow';
+        var main = document.createElement('button'); main.type = 'button'; main.className = 'libmain';
+        var t = document.createElement('span'); t.className = 'libtitle'; t.textContent = d.title;
+        var meta = document.createElement('span'); meta.className = 'libmeta';
+        meta.textContent = [String(d.kind || '').toUpperCase(), d.pageCount ? d.pageCount + (d.pageCount === 1 ? ' page' : ' pages') : '', d.done ? 'Finished' : pct + '%', ago(d.opened), d.ocrPages ? 'OCR ' + d.ocrPages + ' p.' : ''].filter(Boolean).join(' · ');
+        var bar = document.createElement('span'); bar.className = 'libbar'; var fill = document.createElement('i'); fill.style.width = pct + '%'; bar.appendChild(fill);
+        main.append(t, meta, bar);
+        main.addEventListener('click', function () { openFromLibrary(d.id); });
+        row.appendChild(main);
+        var acts = document.createElement('div'); acts.className = 'libacts';
+        if (d.kind === 'pdf' && d.hasFile) {
+          var ocrB = document.createElement('button'); ocrB.type = 'button'; ocrB.textContent = 'Re-read with OCR';
+          ocrB.addEventListener('click', function () { reread(d.id, 'always'); });
+          acts.appendChild(ocrB);
+        }
+        var del = document.createElement('button'); del.type = 'button'; del.textContent = 'Remove';
+        del.addEventListener('click', function () {
+          if (del.dataset.sure) { A.lib.del(d.id).then(renderLibrary); if (doc.libId === d.id) doc.libId = ''; }
+          else { del.dataset.sure = '1'; del.textContent = 'Tap again to remove'; }
+        });
+        acts.appendChild(del);
+        row.appendChild(acts);
+        list.appendChild(row);
+      });
+    });
+  }
+  $('file').addEventListener('change', function (e) { openFile(e.target.files[0]); e.target.value = ''; });
+  document.addEventListener('dragover', function (e) { e.preventDefault(); document.body.classList.add('drop'); });
+  document.addEventListener('dragleave', function (e) { if (!e.relatedTarget) document.body.classList.remove('drop'); });
+  document.addEventListener('drop', function (e) {
+    e.preventDefault(); document.body.classList.remove('drop');
+    if (e.dataTransfer.files[0]) openFile(e.dataTransfer.files[0]);
+    else { var t = e.dataTransfer.getData('text/plain'); if (t) loadDoc('Dropped text', t, { autoplay: true }); }
+  });
+
+  /* ---------- ask ---------- */
+  $('send').addEventListener('click', function () { var p = $('prompt').value.trim(); if (!p) return; $('prompt').value = ''; ask(p); });
+  $('prompt').addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('send').click(); });
+  $('stop').addEventListener('click', stopStream);
+  $('newChat').addEventListener('click', function () { history = []; updateAskSub(); notice('New chat started.'); });
+  $('demo').addEventListener('click', demoStream);
+
+  /* ---------- reader controls ---------- */
+  $('play').addEventListener('click', function () { reader.toggle(); if (!reader.playing) savePos(); });
+  $('back').addEventListener('click', function () { reader.backSentence(); });
+  $('fwd').addEventListener('click', function () { reader.fwdSentence(); });
+  $('continue').addEventListener('click', function (e) { e.stopPropagation(); if (reader.atBlock) reader.play(); else reader.step(1); });
+  $('copyBlock').addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (!lastShown || lastShown.t !== 'b') return;
+    try { navigator.clipboard.writeText(blockText(lastShown)).then(function () { notice('Copied.'); }, function () { notice('Copy is blocked here. Select the text instead.'); }); }
+    catch (x) { notice('Copy is blocked here. Select the text instead.'); }
+  });
+  function setWpm(v) { S.wpm = Math.max(100, Math.min(1000, v)); reader.wpm = S.wpm; $('wpmOut').textContent = S.wpm; saveSettings(); }
+  $('slower').addEventListener('click', function () { setWpm(S.wpm - 25); });
+  $('faster').addEventListener('click', function () { setWpm(S.wpm + 25); });
+  scrub.addEventListener('input', function () { reader.seek(+scrub.value); });
+  ctx.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-i]');
+    if (t) reader.seek(+t.dataset.i);
+  });
+
+  var tx = null, ty = null, swiped = false;
+  stage.addEventListener('touchstart', function (e) { var t = e.touches[0]; tx = t.clientX; ty = t.clientY; swiped = false; }, { passive: true });
+  stage.addEventListener('touchend', function (e) {
+    if (tx === null) return;
+    var t = e.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty;
+    tx = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && !e.target.closest('.blockbody')) {
+      swiped = true;
+      if (dx > 0) reader.backSentence(); else reader.fwdSentence();
+    }
+  });
+  stage.addEventListener('click', function (e) {
+    if (swiped) { swiped = false; return; }
+    if (e.target.closest('.block')) return;
+    reader.toggle();
+  });
+
+  function onKey(e) {
+    if (e.target.closest && e.target.closest('input, textarea, select')) { if (e.key === 'Escape') closeSheets(); return; }
+    if (e.key === 'Escape') { closeSheets(); return; }
+    if (!$('scrim').hidden) return;
+    var k = e.key, used = true;
+    if (k === ' ') { reader.toggle(); if (!reader.playing) savePos(); }
+    else if (k === 'ArrowLeft') e.shiftKey ? reader.step(-1) : reader.backSentence();
+    else if (k === 'ArrowRight') e.shiftKey ? reader.step(1) : reader.fwdSentence();
+    else if (k === 'ArrowUp') setWpm(S.wpm + 25);
+    else if (k === 'ArrowDown') setWpm(S.wpm - 25);
+    else if (k === 'Enter' && reader.atBlock) reader.play();
+    else used = false;
+    if (used) e.preventDefault();
+  }
+  document.addEventListener('keydown', onKey);
+
+  /* ---------- float: always-on-top window (Document Picture-in-Picture) ---------- */
+  var pipWin = null;
+  $('float').addEventListener('click', function () {
+    if (pipWin) { pipWin.close(); return; }
+    if (!('documentPictureInPicture' in window)) {
+      notice('Floating on top needs Chrome or Edge on a computer. Opening a small window instead.', 6000);
+      try { window.open(location.href, 'absorber-mini', 'width=480,height=360'); } catch (x) {}
+      return;
+    }
+    window.documentPictureInPicture.requestWindow({ width: 480, height: 320 }).then(function (w) {
+      pipWin = w;
+      Array.prototype.forEach.call(document.styleSheets, function (ss) {
+        try {
+          var st = w.document.createElement('style');
+          st.textContent = Array.prototype.map.call(ss.cssRules, function (r) { return r.cssText; }).join('\n');
+          w.document.head.appendChild(st);
+        } catch (x) {
+          var l = w.document.createElement('link'); l.rel = 'stylesheet'; l.href = ss.href; w.document.head.appendChild(l);
+        }
+      });
+      w.document.title = 'AI Absorber';
+      w.document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme') || '');
+      var parked = document.createElement('div');
+      parked.className = 'parked';
+      parked.textContent = 'The reader is floating in its own window. Close it to bring the reader back here.';
+      leftEl.before(parked);
+      w.document.body.classList.add('pip');
+      w.document.body.appendChild(leftEl);
+      w.document.addEventListener('keydown', onKey);
+      $('float').textContent = 'Dock';
+      w.addEventListener('pagehide', function () {
+        parked.replaceWith(leftEl);
+        pipWin = null;
+        $('float').innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 5h18v8h-2V7H5v10h6v2H3zM13 13h8v6h-8z"/></svg>Float';
+      });
+    }).catch(function (e) { notice('Could not open a floating window: ' + e.message); });
+  });
+
+  /* ---------- live feed from the local bridge ---------- */
+  function fmtTime(t) { var d = t ? new Date(t) : new Date(); return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+  function feedStream() {
+    if (live.st && live.st.alive()) return live.st;
+    live.st = startStream('Live · waiting for AI output', { autoplay: S.autoplayFeed });
+    live.cur = null; live.starts = [];
+    return live.st;
+  }
+  function feedHeader(id, title, at, cont) {
+    var st = feedStream(), t = st.text();
+    var pre = t && !/\n\n$/.test(t) ? (/\n$/.test(t) ? '\n' : '\n\n') : '';
+    live.starts.push(t.length + pre.length);
+    st.push(pre + '## ' + title + (cont ? ' (continued)' : ' · ' + fmtTime(at)) + '\n\n');
+    live.cur = id;
+    $('docTitle').textContent = 'Live · ' + title;
+    $('latest').hidden = false;
+    if (S.autoplayFeed && !reader.playing && !reader.waiting && !reader.userPaused && !reader.atBlock) reader.play();
+  }
+  var feedHold = [];
+  function onFeed(ev) {
+    var st;
+    if (doc.libId && ev.type !== 'hello' && !(live.st && live.st.alive())) {
+      feedHold.push(ev);
+      if (feedHold.length === 1) notice('New output from your AI tools.', 15000, { label: 'Switch to live feed', fn: function () {
+        savePos(); doc.libId = ''; var h = feedHold; feedHold = []; h.forEach(onFeed);
+      } });
+      return;
+    }
+    if (ev.type === 'hello') { setLive(true); return; }
+    if (ev.type === 'message') {
+      if (live.ids[ev.id]) return;
+      live.ids[ev.id] = 1;
+      feedHeader(ev.id, ev.title, ev.at);
+      feedStream().push(ev.text.replace(/\s+$/, '') + '\n\n');
+      live.cur = null;
+    } else if (ev.type === 'start') {
+      if (live.titles[ev.id]) { live.resync[ev.id] = true; return; }
+      live.titles[ev.id] = ev.title; live.got[ev.id] = 0;
+      feedHeader(ev.id, ev.title, ev.at);
+    } else if (ev.type === 'delta') {
+      var text = ev.text;
+      if (live.resync[ev.id]) { text = text.slice(live.got[ev.id] || 0); live.resync[ev.id] = false; }
+      if (!text) return;
+      live.got[ev.id] = (live.got[ev.id] || 0) + text.length;
+      if (live.cur !== ev.id) feedHeader(ev.id, live.titles[ev.id] || 'AI', null, !!live.got[ev.id] && live.got[ev.id] !== text.length);
+      feedStream().push(text);
+    } else if (ev.type === 'end') {
+      if (live.cur === ev.id) { st = feedStream(); st.push(/\n\n$/.test(st.text()) ? '' : '\n\n'); live.cur = null; }
+      delete live.titles[ev.id];
+    }
+  }
+  function setLive(on) {
+    var pill = $('livePill');
+    pill.hidden = !live.es;
+    pill.classList.toggle('off', !on);
+    pill.textContent = on ? 'Live' : 'Reconnecting';
+    pill.title = live.url;
+  }
+  function connectBridge(url, quiet) {
+    url = String(url || '').replace(/\/+$/, '');
+    if (!url) return;
+    if (live.es) live.es.close();
+    live.url = url; live.on = true;
+    var es = new EventSource(url + '/events?backlog=' + (Object.keys(live.ids).length ? 0 : 3));
+    live.es = es;
+    var opened = false;
+    es.onmessage = function (m) { opened = true; try { onFeed(JSON.parse(m.data)); } catch (x) {} };
+    es.onerror = function () {
+      setLive(false);
+      if (!opened && !quiet) notice('Could not reach the bridge at ' + url + '. Start it with: npx github:iDevelopForU/AI-absorber', 8000);
+      if (!opened) { es.close(); live.es = null; live.on = false; $('livePill').hidden = true; }
+      else { es.close(); setTimeout(function () { if (live.es === es) connectBridge(url, true); }, 2500); }
+    };
+    setLive(false);
+  }
+  $('connect').addEventListener('click', function () {
+    S.bridge = $('bridge').value.trim() || DEF.bridge; S.bridgeOn = true; saveSettings();
+    closeSheets(); connectBridge(S.bridge);
+  });
+  $('latest').addEventListener('click', function () {
+    if (!live.st || !live.st.alive() || !live.starts.length) return;
+    var off = live.starts[live.starts.length - 1];
+    var idx = A.parse(A.safe(live.st.text().slice(0, off), true)).length;
+    reader.seek(idx); if (!reader.playing) reader.play();
+  });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { reader.pause(); savePos(); } });
+  window.addEventListener('pagehide', savePos);
+
+  /* ---------- settings ---------- */
+  function fillSettings() {
+    $('provider').value = S.provider; $('base').value = S.base; $('model').value = S.model; $('key').value = S.key;
+    $('remember').checked = S.remember; $('shape').checked = S.shape; $('blockMode').value = S.blockMode;
+    $('rewind').checked = S.rewind; $('size').value = S.size;
+    $('bridge').value = S.bridge; $('autoplayFeed').checked = S.autoplayFeed; $('ocr').value = S.ocr;
+    stage.classList.remove('size-s', 'size-m', 'size-l'); stage.classList.add('size-' + S.size);
+    $('wpmOut').textContent = S.wpm;
+  }
+  $('provider').addEventListener('change', function () {
+    var p = $('provider').value, other = p === 'anthropic' ? 'openai' : 'anthropic';
+    if (!S.base || S.base === BASES[other]) S.base = BASES[p];
+    if (p === 'openai' && S.model === DEF.model) S.model = '';
+    if (p === 'anthropic' && !S.model) S.model = DEF.model;
+    S.provider = p; saveSettings(); fillSettings();
+  });
+  [['base', 'value'], ['model', 'value'], ['key', 'value'], ['remember', 'checked'], ['shape', 'checked'],
+   ['blockMode', 'value'], ['rewind', 'checked'], ['size', 'value'], ['autoplayFeed', 'checked'], ['ocr', 'value']].forEach(function (f) {
+    $(f[0]).addEventListener('change', function () {
+      S[f[0]] = f[1] === 'value' ? $(f[0]).value.trim() : $(f[0]).checked;
+      reader.blockMode = S.blockMode; reader.rewind = S.rewind;
+      saveSettings(); fillSettings();
+    });
+  });
+
+  /* ---------- start ---------- */
+  fillSettings();
+  var lastBook = store.get(KEY + 'last', '');
+  loadDoc('Welcome — tap the word to start', DEMO);
+  (function () {
+    var last = lastBook;
+    // Through openFromLibrary, so a copy made by an older version is re-read first (e.g. to add images).
+    if (last) A.lib.get(last).then(function (rec) { if (rec && rec.md && doc.title.indexOf('Welcome') === 0) openFromLibrary(rec.id); });
+  })();
+  (function () {
+    var q = null;
+    try { q = new URLSearchParams(location.search).get('bridge'); } catch (x) {}
+    var local = location.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    if (q) connectBridge(q);
+    else if (local) connectBridge(location.origin, true);
+    else if (S.bridgeOn) connectBridge(S.bridge, true);
+  })();
+
+  /* Small public API so other tools (an extension, a bookmarklet, an embedding page) can feed text in. */
+  A.app = {
+    read: function (text, title) { loadDoc(title || 'Text', text, { autoplay: true }); },
+    stream: function (title) { return startStream(title || 'Stream'); },
+    reader: reader
+  };
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (d && d.type === 'absorber:read' && typeof d.text === 'string') A.app.read(d.text, d.title);
+  });
+})(window.Absorber);

@@ -341,7 +341,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'GET') {
     let p = decodeURIComponent(url.pathname);
-    if (p === '/') p = '/index.html';
+    if (p.endsWith('/')) p += 'index.html';
     const f = path.normalize(path.join(ROOT, p));
     // Check the requested path, not where the package lives (npx installs it under node_modules).
     if (!f.startsWith(ROOT + path.sep) || /[\\/]\./.test(p) || /(^|[\\/])node_modules([\\/]|$)/.test(path.relative(ROOT, f))) { res.writeHead(404); return res.end(); }

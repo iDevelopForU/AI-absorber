@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Open-source RSVP speed reader for AI answers, emails, PDFs and books.">
+<title>AI Absorber Beta</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0b0b'/%3E%3Crect x='15' y='6' width='2' height='5' fill='%2322e36b'/%3E%3Crect x='15' y='21' width='2' height='5' fill='%2322e36b'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%2322e36b'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<script>window.ABSORBER_CHANNEL = 'beta';</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">AI Absorber <span class="betapill">Beta</span> <span class="livepill" id="livePill" hidden>Live</span></div>
+  <nav class="src" aria-label="Sources">
+    <button type="button" id="float" title="Float the reader on top of other windows">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 5h18v8h-2V7H5v10h6v2H3zM13 13h8v6h-8z"/></svg>Float
+    </button>
+    <button type="button" data-open="paste">Paste</button>
+    <button type="button" data-open="library">Library</button>
+    <input id="file" type="file" accept=".txt,.md,.markdown,.html,.htm,.eml,.pdf,.epub,.docx" hidden>
+    <button type="button" data-open="ask" class="mint">Ask AI</button>
+    <button type="button" data-open="settings" class="icon" aria-label="Settings">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L15 3.5h-4l-.3 2.5a7 7 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7 7 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+    </button>
+  </nav>
+</header>
+
+<main class="app">
+  <div class="left">
+    <section class="stage" id="stage" aria-label="Reader">
+      <div class="doc" id="docTitle"></div>
+      <div class="word" id="word" aria-live="off"><span class="l"></span><span class="p"></span><span class="r"></span></div>
+      <div class="block" id="block" hidden>
+        <div class="blockbar">
+          <span id="blockKind"></span>
+          <button type="button" id="copyBlock">Copy</button>
+          <button type="button" id="continue" class="mint">Continue</button>
+        </div>
+        <div class="blockbody" id="blockBody"></div>
+      </div>
+      <div class="hint" id="hint"></div>
+    </section>
+
+    <div class="controls">
+      <button type="button" id="back" aria-label="Back one sentence" title="Back one sentence (←)">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg>
+      </button>
+      <button type="button" id="play" class="play" aria-label="Play" title="Play / pause (Space)">
+        <svg class="i-play" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M7 4.5v15L19.5 12z"/></svg>
+        <svg class="i-pause" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M6 4.5h4v15H6zM14 4.5h4v15h-4z"/></svg>
+      </button>
+      <button type="button" id="fwd" aria-label="Forward one sentence" title="Forward one sentence (→)">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg>
+      </button>
+      <button type="button" id="latest" class="latest" hidden title="Jump to the newest message">Latest</button>
+      <div class="wpm" role="group" aria-label="Speed">
+        <button type="button" id="slower" aria-label="Slower">−</button>
+        <output id="wpmOut">450</output><span class="unit">wpm</span>
+        <button type="button" id="faster" aria-label="Faster">+</button>
+      </div>
+    </div>
+
+    <div class="progress">
+      <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Position in text">
+      <span id="left" class="left-time">0:00</span>
+    </div>
+  </div>
+
+  <section class="context" id="context" aria-label="Full text — tap a word to jump there"></section>
+</main>
+
+<div class="notice" id="notice" role="status" hidden></div>
+<div class="scrim" id="scrim" hidden></div>
+
+<section class="sheet" id="sheet-paste" hidden aria-label="Paste text">
+  <div class="sheethead"><h2>Paste anything</h2><button type="button" class="close" data-close aria-label="Close">×</button></div>
+  <p class="sub">Emails, Teams chats, web pages, articles. Copied tables and code stay whole.</p>
+  <textarea id="pasteText" rows="9" placeholder="Paste here…"></textarea>
+  <label class="check"><input type="checkbox" id="trimPaste"> Drop quoted replies and signatures</label>
+  <div class="row"><button type="button" id="readPaste" class="mint wide">Read it</button></div>
+</section>
+
+<section class="sheet" id="sheet-library" hidden aria-label="Library">
+  <div class="sheethead"><h2>Library</h2><button type="button" class="close" data-close aria-label="Close">×</button></div>
+  <p class="sub">PDF, EPUB, Word, web pages, emails and text. Your place in each is saved in this browser.</p>
+  <div class="row"><label class="btn mint wide" for="file">Open a file…</label></div>
+  <label class="field">PDF text
+    <select id="ocr">
+      <option value="auto">Automatic: use OCR for scanned or garbled pages</option>
+      <option value="always">Always use OCR (slower, best for difficult PDFs)</option>
+      <option value="never">Never use OCR</option>
+    </select>
+  </label>
+  <div id="libList" class="liblist"></div>
+</section>
+
+<section class="sheet" id="sheet-ask" hidden aria-label="Ask AI">
+  <div class="sheethead"><h2>Ask AI</h2><button type="button" class="close" data-close aria-label="Close">×</button></div>
+  <p class="sub" id="askSub">The answer streams straight into the reader.</p>
+  <textarea id="prompt" rows="4" placeholder="Ask anything… (Ctrl/⌘ + Enter to send)"></textarea>
+  <div class="row">
+    <button type="button" id="send" class="mint wide">Send</button>
+    <button type="button" id="stop" hidden>Stop</button>
+    <button type="button" id="newChat">New chat</button>
+  </div>
+  <div class="row muted">
+    <button type="button" id="demo" class="link">Try a simulated stream (no key needed)</button>
+  </div>
+</section>
+
+<section class="sheet" id="sheet-settings" hidden aria-label="Settings">
+  <div class="sheethead"><h2>Settings</h2><button type="button" class="close" data-close aria-label="Close">×</button></div>
+  <h3>Model</h3>
+  <label class="field">Provider
+    <select id="provider">
+      <option value="anthropic">Anthropic (Claude)</option>
+      <option value="openai">OpenAI-compatible (OpenAI, OpenRouter, Ollama, LM Studio…)</option>
+    </select>
+  </label>
+  <label class="field">Endpoint<input id="base" type="url" spellcheck="false" autocomplete="off"></label>
+  <label class="field">Model<input id="model" type="text" spellcheck="false" autocomplete="off" placeholder="model name"></label>
+  <label class="field">API key<input id="key" type="password" spellcheck="false" autocomplete="off" placeholder="Not needed for local models"></label>
+  <label class="check"><input type="checkbox" id="remember"> Remember the key in this browser</label>
+  <label class="check"><input type="checkbox" id="shape"> Ask the model to write for speed reading</label>
+  <h3>Live feed from Claude Code and OpenCode</h3>
+  <p class="sub">Run <code>npx github:iDevelopForU/AI-absorber</code> on your computer, then connect.</p>
+  <label class="field">Bridge address<input id="bridge" type="url" spellcheck="false" autocomplete="off"></label>
+  <div class="row"><button type="button" id="connect" class="wide">Connect</button></div>
+  <label class="check"><input type="checkbox" id="autoplayFeed"> Start reading new messages automatically</label>
+  <h3>Reading</h3>
+  <label class="field">Code and tables
+    <select id="blockMode">
+      <option value="hold">Show whole, wait for me</option>
+      <option value="auto">Show whole, move on by size</option>
+    </select>
+  </label>
+  <label class="check"><input type="checkbox" id="rewind"> When I resume, start the sentence again</label>
+  <label class="field">Word size
+    <select id="size"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select>
+  </label>
+  <p class="sub">Keys stay in this browser and go only to the endpoint above.</p>
+  <h3>Version</h3>
+  <p class="sub" id="channelNote">You're on <strong>Beta</strong>: new ideas being tested, with its own settings and Library. <a href="../">Back to Stable</a></p>
+</section>
+
+<script src="js/parse.js"></script>
+<script src="js/reader.js"></script>
+<script src="js/import.js"></script>
+<script src="js/pdf.js"></script>
+<script src="js/library.js"></script>
+<script src="js/llm.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

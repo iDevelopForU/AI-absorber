@@ -11,6 +11,7 @@
     "index.html",
     "css",
     "js",
+    "beta",
     "bridge",
     "integrations",
     "README.md",
@@ -20,7 +21,9 @@
     "node": ">=18"
   },
   "scripts": {
-    "start": "node bridge/absorber.mjs"
+    "start": "node bridge/absorber.mjs",
+    "beta:fork": "node scripts/beta.mjs fork",
+    "beta:promote": "node scripts/beta.mjs promote"
   },
   "repository": {
     "type": "git",

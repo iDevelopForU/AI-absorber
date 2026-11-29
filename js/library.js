@@ -8,7 +8,8 @@
  */
 (function (A) {
   'use strict';
-  var DB = 'absorber-library', STORE = 'docs', dbp = null;
+  var CHANNEL = window.ABSORBER_CHANNEL || 'stable';
+  var DB = CHANNEL === 'stable' ? 'absorber-library' : 'absorber-library-' + CHANNEL, STORE = 'docs', dbp = null;
   var MAX_KEEP_FILE = 80 * 1024 * 1024;
 
   function open() {

@@ -16,6 +16,22 @@ Prose flashes one word at a time (RSVP), with the eye's focus letter fixed in pl
 |---|---|---|
 | ![The speed reader inside a Claude Desktop conversation](docs/screenshots/claude-desktop.png) | ![The small always-on-top reader window](docs/screenshots/float.png) | ![The reader on a phone](docs/screenshots/phone.png) |
 
+## Stable and Beta
+
+| | Address | For |
+|---|---|---|
+| **Stable** | https://idevelopforu.github.io/AI-absorber/ | everyday reading |
+| **Beta** | https://idevelopforu.github.io/AI-absorber/beta/ | new ideas being tested |
+
+Beta has an orange **Beta** badge, and its **own settings and Library**, so experiments never touch your real books and bookmarks. Switch between them from **Settings → Version**. With the bridge running, Beta is also at http://127.0.0.1:7717/beta/.
+
+For developers, new features go into `beta/` first:
+
+```bash
+node scripts/beta.mjs fork      # start a round: copy Stable → beta/
+node scripts/beta.mjs promote   # ship it: copy beta/ → Stable
+```
+
 ## What it does
 
 - **Claude Code, Claude Desktop and OpenCode**: read their output live, in a window that floats over your terminal or chat.

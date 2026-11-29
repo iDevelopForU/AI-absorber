@@ -158,3 +158,10 @@ Images are a third kind of block, alongside code and tables: `{ t:'b', kind:'ima
 **Storage and display.** A Library record keeps `images: Blob[]` with the text, so pictures come back with the bookmark. `img:N` is shown through an object URL, which is revoked when the document changes. Only `http(s):`, `data:image/` and `img:` sources are ever rendered. A failed load shows the alt text and a short message. `PDF_VERSION` 3 makes stored PDFs re-read once, to pick up their images.
 
 **Not yet:** vector-drawn charts in PDFs (paths, not images), and images in the Claude Desktop view beyond web URLs. The host's content policy may block those as well.
+
+## 10. Stable and Beta channels
+
+- **Stable** is the repo root, at `/AI-absorber/`. **Beta** is a full copy in `beta/`, at `/AI-absorber/beta/`. Both come from the same GitHub Pages deployment, so there is no separate infrastructure.
+- Because both share an origin, storage is per channel. `window.ABSORBER_CHANNEL = 'beta'` (set only in `beta/index.html`) switches localStorage keys from `absorber.*` to `absorber-beta.*`, and the Library database from `absorber-library` to `absorber-library-beta`. Stable keeps the original names, so existing users are unaffected.
+- `scripts/beta.mjs fork` copies Stable to `beta/` and applies the Beta title, badge and channel marker. `promote` copies `beta/` back and removes them. A fork followed by a promote leaves Stable byte-identical, which is tested.
+- The bridge serves both (`/` and `/beta/`). The Claude Desktop extension stays on Stable until a Beta feature needs it there.

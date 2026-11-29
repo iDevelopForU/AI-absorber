@@ -149,3 +149,4 @@ figure.img figcaption{font-size:13px;color:var(--muted);text-align:center}
 .cblock figure.img img{max-height:420px;object-fit:contain}
 .betapill{display:inline-flex;align-items:center;margin-left:6px;padding:3px 8px;border-radius:99px;background:#ffb020;color:#0b0b0b;font:600 12px/1 Inter,sans-serif;vertical-align:middle}
 #channelNote a{color:inherit;font-weight:600}
+pre code{padding:0;background:none;border-radius:0;font:inherit}

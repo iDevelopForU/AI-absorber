@@ -143,7 +143,7 @@
       if (it.t !== 'w') { units.push(Object.assign({}, it, { i0: i, i1: i })); i++; continue; }
       var j = i, text = it.w, content = isFunc(it.w) ? 0 : 1;
       if (opt.chunks && !complex(it)) {
-        while (j - i < 2) {
+        while (true) {
           var cur = items[j].w;
           var nx = items[j + 1];
           // Numbers written with space groups ("40 000") always stay together.
@@ -152,6 +152,10 @@
           if (!nx) { if (!opt.final) j = -1; break; }  // can't decide yet while streaming
           if (nx.t !== 'w' || nx.s !== it.s || nx.p !== it.p || nx.h !== it.h) break;
           if (numGroup) { text += ' ' + nx.w; j++; continue; }
+          if (j - i >= 1) break;                                    // two words per view at most
+          // Don't take the first part of a spaced number ("40" of "40 000"); it goes with the rest.
+          var nx2 = items[j + 2];
+          if (/\d$/.test(nx.w) && nx2 && nx2.t === 'w' && /^\d{3}(?!\d)/.test(nx2.w)) break;
           if (complex(nx)) break;                                   // long or rare words stand alone
           var nxContent = isFunc(nx.w) ? 0 : 1;
           if (content + nxContent > 2) break;                       // at most two real words per view

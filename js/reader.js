@@ -94,6 +94,7 @@
   R.delay = function (it, prev) {
     var base = 60000 / this.wpm;
     if (it.t === 'b') {
+      if (it.kind === 'image') return 3000 * 450 / this.wpm;
       var size = it.kind === 'code' ? it.text.length : it.rows.map(function (r) { return r.join(' '); }).join(' ').length;
       return Math.max(2500, size * 28) * 350 / this.wpm;
     }

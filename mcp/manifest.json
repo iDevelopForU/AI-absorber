@@ -2,7 +2,7 @@
   "manifest_version": "0.2",
   "name": "ai-absorber",
   "display_name": "AI Absorber speed reader",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Read Claude's answers in an RSVP speed reader inside the chat. Prose flashes word by word; code and tables appear whole.",
   "long_description": "Adds a speed_read tool. When Claude uses it, the answer streams into an interactive speed reader in the conversation, with back-a-sentence, speed control, tap-to-jump full text, and float or full-screen where available. Ask Claude to 'speed-read' an answer, or add 'Deliver answers longer than a few sentences with the speed_read tool' to your preferences.",
   "author": {

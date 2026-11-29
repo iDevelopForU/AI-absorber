@@ -22,6 +22,17 @@ function setWord(w, h) {
 let anchor = A.ANCHOR.en;
 if (window.ResizeObserver) new ResizeObserver(() => A.fitWord(wordEl, anchor)).observe(stage);
 function blockNode(it) {
+  if (it.kind === 'image') {
+    const fig = document.createElement('figure'); fig.className = 'img';
+    const cap = document.createElement('figcaption'); cap.textContent = it.alt || '';
+    if (/^(https?:|data:image\/)/i.test(it.src || '')) {
+      const im = document.createElement('img'); im.src = it.src; im.alt = it.alt || 'Image';
+      im.onerror = () => { im.remove(); cap.textContent = (it.alt ? it.alt + ' — ' : '') + 'image could not be loaded here'; };
+      fig.appendChild(im);
+    } else cap.textContent = (it.alt ? it.alt + ' — ' : '') + 'image not available';
+    if (cap.textContent) fig.appendChild(cap);
+    return fig;
+  }
   if (it.kind === 'code') { const pre = document.createElement('pre'); pre.textContent = it.text; return pre; }
   const t = document.createElement('table');
   it.rows.forEach((r, ri) => { const tr = t.insertRow(); r.forEach((c) => { const el = document.createElement(ri ? 'td' : 'th'); el.textContent = c; tr.appendChild(el); }); });
@@ -33,7 +44,7 @@ function onShow(it, i) {
   if (it.t === 'w') { blockEl.hidden = true; wordEl.hidden = false; stage.classList.remove('blockmode'); setWord(it.w, it.h); }
   else {
     wordEl.hidden = true; blockEl.hidden = false; stage.classList.add('blockmode');
-    $('blockKind').textContent = it.kind === 'code' ? 'Code' + (it.lang ? ' · ' + it.lang : '') : 'Table · ' + Math.max(0, it.rows.length - 1) + ' rows';
+    $('blockKind').textContent = it.kind === 'image' ? 'Image' + (it.alt ? ' · ' + it.alt : '') : it.kind === 'code' ? 'Code' + (it.lang ? ' · ' + it.lang : '') : 'Table · ' + Math.max(0, it.rows.length - 1) + ' rows';
     $('blockBody').replaceChildren(blockNode(it));
   }
   if (lastOn) lastOn.classList.remove('on');
@@ -93,7 +104,7 @@ $('cont').onclick = (e) => { e.stopPropagation(); reader.atBlock ? reader.play()
 $('copy').onclick = (e) => {
   e.stopPropagation();
   if (!lastShown || lastShown.t !== 'b') return;
-  const t = lastShown.kind === 'code' ? lastShown.text : lastShown.rows.map((r) => r.join('\t')).join('\n');
+  const t = lastShown.kind === 'image' ? (lastShown.alt || '') : lastShown.kind === 'code' ? lastShown.text : lastShown.rows.map((r) => r.join('\t')).join('\n');
   try { navigator.clipboard.writeText(t).then(() => { $('copy').textContent = 'Copied'; setTimeout(() => { $('copy').textContent = 'Copy'; }, 1200); }, () => {}); } catch {}
 };
 function setWpm(v) { wpm = Math.max(100, Math.min(1000, v)); reader.wpm = wpm; $('wpmOut').textContent = wpm; try { localStorage.setItem('absorber.wpm2', wpm); } catch {} }
@@ -123,7 +134,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ---------- host connection ---------- */
-const app = new App({ name: 'AI Absorber', version: '0.4.0' }, {}, { autoResize: true });
+const app = new App({ name: 'AI Absorber', version: '0.5.0' }, {}, { autoResize: true });
 
 function applyContext(c) {
   if (!c) return;

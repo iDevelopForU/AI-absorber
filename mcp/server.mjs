@@ -20,7 +20,7 @@ const BRIDGE = (process.env.AI_ABSORBER_URL || 'http://127.0.0.1:7717').replace(
 function html() { return fs.readFileSync(path.join(DIR, 'dist', 'reader.html'), 'utf8'); }
 
 export function createServer() {
-  const server = new McpServer({ name: 'ai-absorber', version: '0.4.0' });
+  const server = new McpServer({ name: 'ai-absorber', version: '0.5.0' });
 
   registerAppResource(server, 'AI Absorber reader', UI_URI,
     { description: 'RSVP speed reader. Prose one word at a time; code and tables shown whole.' },

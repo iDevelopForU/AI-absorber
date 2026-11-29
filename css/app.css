@@ -140,3 +140,10 @@ textarea{resize:vertical;min-height:100px}
 .libbar i{display:block;height:100%;background:var(--mint)}
 .libacts{display:flex;gap:8px;padding:0 14px 12px;flex-wrap:wrap}
 .libacts button{min-height:36px;font-size:14px}
+figure.img{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px}
+figure.img img{display:block;max-width:100%;height:auto;border-radius:6px;background:#fff}
+figure.img figcaption{font-size:13px;color:var(--muted);text-align:center}
+.blockbody figure.img img{max-height:min(52vh,480px);object-fit:contain}
+.blockbody figure.img figcaption{color:#bdbdbd}
+.cblock figure.img{padding:8px}
+.cblock figure.img img{max-height:420px;object-fit:contain}

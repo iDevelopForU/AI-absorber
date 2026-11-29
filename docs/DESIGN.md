@@ -139,3 +139,22 @@ The parser now records, for each word, `o` (the offset of its source line in the
 - It saves every 25 words, on pause, on Space, on hide or `pagehide`, before switching documents, and at the end.
 - When the app reopens, it restores the last library document (`absorber.last`) and shows the page, percentage and a **Start over** action.
 - Live AI output doesn't take over an open book. It's held, and a notice offers to switch to the live feed.
+
+## 9. Images
+
+Images are a third kind of block, alongside code and tables: `{ t:'b', kind:'image', src, alt }`. The parser makes one from any markdown image `![alt](src)`. Text around an inline image stays prose, and the image becomes its own block in place. The reader shows it whole and follows the code-and-table setting (wait for Continue, or about 3 s at 450 wpm). The full-text pane shows it in place, and tapping it jumps there.
+
+**Sources.** Every importer emits `![alt](ref)`. `ref` is either a web URL or `img:N`, an index into the document's `ImageBag` (Blobs):
+
+| Source | How images are found |
+|---|---|
+| PDF | The operator list is walked with a CTM stack (`save`/`restore`/`transform`, form XObject matrices). Each `paintImageXObject` / inline / mask / repeat call maps the unit square to a user-space box. Overlapping or sliced boxes are merged. Boxes are dropped if they are under 12% of page width, under 5% of height or under 1.5% of area (icons, rules), cover more than 85% of a page that has text or OCR (scans, backgrounds), have more than 8 text lines inside (decorative backgrounds), or repeat at the same position on 30% or more of pages (logos). Kept boxes are cropped from a page rendering (up to 2.5×, about 1800 px wide) to JPEG, and inserted before the first text line below the image's top edge. Text lines inside a kept figure are omitted, because they are part of the picture. |
+| EPUB | `<img>` and SVG `<image>`, resolved relative to the chapter file inside the zip. |
+| Word | mammoth's embedded `data:` images. |
+| Email | `cid:` references matched to `Content-ID` parts. Tracking pixels (4 px or less) are ignored. |
+| HTML and paste | `data:` images are stored; `http(s)` images are kept as URLs; relative paths are dropped. Pasted image files are also stored. |
+| AI answers | Markdown image URLs. |
+
+**Storage and display.** A Library record keeps `images: Blob[]` with the text, so pictures come back with the bookmark. `img:N` is shown through an object URL, which is revoked when the document changes. Only `http(s):`, `data:image/` and `img:` sources are ever rendered. A failed load shows the alt text and a short message. `PDF_VERSION` 3 makes stored PDFs re-read once, to pick up their images.
+
+**Not yet:** vector-drawn charts in PDFs (paths, not images), and images in the Claude Desktop view beyond web URLs. The host's content policy may block those as well.

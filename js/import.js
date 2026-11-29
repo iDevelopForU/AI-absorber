@@ -21,6 +21,40 @@
   A.loadScript = load;
   function clean(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
 
+  /* ---------- images ----------
+   * Imported images are kept as Blobs in a bag; the text refers to them as ![alt](img:N). */
+  function ImageBag() { this.items = []; this.pending = []; }
+  ImageBag.prototype.add = function (blobOrPromise) {
+    if (this.items.length >= 400) return null;
+    var i = this.items.length, self = this;
+    this.items.push(null);
+    this.pending.push(Promise.resolve(blobOrPromise).then(function (b) { self.items[i] = b || null; }, function () { self.items[i] = null; }));
+    return 'img:' + i;
+  };
+  ImageBag.prototype.done = function () { var self = this; return Promise.all(this.pending).then(function () { return self.items; }); };
+  A.ImageBag = ImageBag;
+  function dataUrlBlob(u) {
+    var m = /^data:([^;,]+)?((?:;[^;,]+)*?)(;base64)?,(.*)$/i.exec(u);
+    if (!m) return null;
+    var type = m[1] || 'application/octet-stream', bin;
+    try { bin = m[3] ? atob(m[4]) : decodeURIComponent(m[4]); } catch (e) { return null; }
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) & 255;
+    return new Blob([bytes], { type: type });
+  }
+  A.dataUrlBlob = dataUrlBlob;
+  var MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp' };
+  function mimeOf(path) { return MIME[(path.split('.').pop() || '').toLowerCase()] || 'application/octet-stream'; }
+  /* Turn an <img> src into something the reader can show: a bag ref, a web URL, or nothing. */
+  function imgRef(src, bag, resolveRel) {
+    src = String(src || '').trim();
+    if (!src) return null;
+    if (/^data:image\//i.test(src)) return bag ? bag.add(dataUrlBlob(src)) : null;
+    if (/^https?:\/\//i.test(src)) return src;
+    if (/^\/\//.test(src)) return 'https:' + src;
+    return resolveRel ? resolveRel(src) : null;
+  }
+
   /* ---------- HTML → markdown-ish ---------- */
   function isDataTable(t) {
     if (t.querySelector('table')) return false;
@@ -43,14 +77,30 @@
     return out.join('\n');
   }
   var BLOCK = /^(p|div|li|blockquote|section|article|header|footer|main|aside|nav|ul|ol|dl|dd|dt|tr|figure|figcaption|address)$/;
-  A.htmlToMd = function (root) {
+  A.htmlToMd = function (root, opt) {
+    opt = opt || {};
     var out = [], buf = '';
+    function image(el, src) {
+      var w = parseInt(el.getAttribute('width'), 10), h = parseInt(el.getAttribute('height'), 10);
+      if ((w && w <= 4) || (h && h <= 4)) return; // tracking pixels
+      var ref = imgRef(src, opt.images, opt.resolve);
+      if (!ref) return;
+      var alt = clean(el.getAttribute('alt') || el.getAttribute('title') || '').replace(/[\[\]]/g, '');
+      flush();
+      out.push('![' + alt + '](' + ref.replace(/[\s()]/g, encodeURIComponent) + ')');
+    }
     function flush() { var t = clean(buf); if (t) out.push(t); buf = ''; }
     function walk(n) {
       if (n.nodeType === 3) { buf += n.nodeValue; return; }
       if (n.nodeType !== 1) return;
       var tag = n.tagName.toLowerCase();
-      if (/^(script|style|head|noscript|svg|template|iframe)$/.test(tag)) return;
+      if (tag === 'img') { image(n, n.getAttribute('src') || n.getAttribute('data-src')); return; }
+      if (tag === 'svg') {
+        var si = n.querySelector && n.querySelector('image');
+        if (si) image(si, si.getAttribute('href') || si.getAttribute('xlink:href') || si.getAttributeNS('http://www.w3.org/1999/xlink', 'href'));
+        return;
+      }
+      if (/^(script|style|head|noscript|template|iframe)$/.test(tag)) return;
       if (tag === 'pre') { flush(); out.push('```\n' + n.textContent.replace(/\n+$/, '') + '\n```'); return; }
       if (tag === 'table' && isDataTable(n)) { flush(); out.push(tableMd(n)); return; }
       if (tag === 'br') { flush(); return; }
@@ -64,7 +114,7 @@
     flush();
     return out.join('\n\n');
   };
-  A.htmlStringToMd = function (html) { return A.htmlToMd(new DOMParser().parseFromString(html, 'text/html').body); };
+  A.htmlStringToMd = function (html, opt) { return A.htmlToMd(new DOMParser().parseFromString(html, 'text/html').body, opt); };
 
   /* ---------- email clean-up ---------- */
   A.trimReplies = function (md) {
@@ -121,18 +171,28 @@
     var cs = (ct.match(/charset="?([^";]+)"?/i) || [])[1];
     var te = (h['content-transfer-encoding'] || '').toLowerCase();
     var bytes = te === 'base64' ? b64(body) : te === 'quoted-printable' ? qp(body) : new TextEncoder().encode(body);
-    list.push({ type: ct.split(';')[0].trim().toLowerCase(), text: decode(bytes, cs) });
+    var type = ct.split(';')[0].trim().toLowerCase();
+    var cid = (h['content-id'] || '').replace(/^<|>$/g, '');
+    if (/^image\//.test(type)) list.push({ type: type, bytes: bytes, cid: cid, name: (h['content-disposition'] || '').match(/filename="?([^";]+)/i) });
+    else list.push({ type: type, text: decode(bytes, cs) });
     return h;
   }
-  A.emlToMd = function (raw) {
+  A.emlToMd = function (raw, bag) {
     var parts = [], h = part(raw, parts);
+    function cidRef(src) {
+      var m = /^cid:(.+)$/i.exec(src); if (!m || !bag) return null;
+      var want = decodeURIComponent(m[1]);
+      var img = parts.filter(function (p) { return p.bytes && p.cid === want; })[0];
+      return img ? bag.add(new Blob([img.bytes], { type: img.type })) : null;
+    }
     var html = parts.filter(function (p) { return p.type === 'text/html'; })[0];
     var plain = parts.filter(function (p) { return p.type === 'text/plain'; })[0];
     var body;
     if (html) {
       var doc = new DOMParser().parseFromString(html.text, 'text/html');
       var hasData = Array.prototype.some.call(doc.querySelectorAll('table'), isDataTable);
-      body = hasData || !plain ? A.htmlToMd(doc.body) : plain.text;
+      var hasImg = Array.prototype.some.call(doc.querySelectorAll('img'), function (i) { var w = parseInt(i.getAttribute('width'), 10); return !(w && w <= 4); });
+      body = hasData || hasImg || !plain ? A.htmlToMd(doc.body, { images: bag, resolve: cidRef }) : plain.text;
     } else body = plain ? plain.text : '';
     var subject = words(h.subject) || 'Email';
     var meta = [words(h.from) && 'From ' + words(h.from), h.date].filter(Boolean).join(' · ');
@@ -150,7 +210,7 @@
     if (d.getElementsByTagName('parsererror').length) d = new DOMParser().parseFromString(src, 'text/html');
     return d.body || d.getElementsByTagName('body')[0] || d.documentElement;
   }
-  function epub(file) {
+  function epub(file, bag) {
     var zip;
     return load(CDN.zip).then(function () { return file.arrayBuffer(); })
       .then(function (buf) { return window.JSZip.loadAsync(buf); })
@@ -164,33 +224,43 @@
           var t = opf.getElementsByTagName('dc:title')[0];
           var refs = Array.prototype.map.call(opf.getElementsByTagName('itemref'), function (r) { return man[r.getAttribute('idref')]; }).filter(Boolean);
           return Promise.all(refs.map(function (href) {
-            var f = zip.file(decodeURIComponent(norm(dir + href)));
-            return f ? f.async('string').then(function (src) { return A.htmlToMd(xhtmlBody(src)); }) : '';
+            var path = decodeURIComponent(norm(dir + href));
+            var f = zip.file(path), base = path.replace(/[^/]+$/, '');
+            function resolve(src) {
+              var ip = decodeURIComponent(norm(base + src)), zf = zip.file(ip);
+              return zf ? bag.add(zf.async('uint8array').then(function (u) { return new Blob([u], { type: mimeOf(ip) }); })) : null;
+            }
+            return f ? f.async('string').then(function (src) { return A.htmlToMd(xhtmlBody(src), { images: bag, resolve: resolve }); }) : '';
           })).then(function (parts) { return { title: t ? clean(t.textContent) : '', md: parts.filter(Boolean).join('\n\n') }; });
         });
       });
   }
 
   /* ---------- Word ---------- */
-  function docx(file) {
+  function docx(file, bag) {
     return load(CDN.docx).then(function () { return file.arrayBuffer(); })
-      .then(function (buf) { return window.mammoth.convertToHtml({ arrayBuffer: buf }); })
-      .then(function (r) { return A.htmlStringToMd(r.value); });
+      .then(function (buf) { return window.mammoth.convertToHtml({ arrayBuffer: buf }); })  // images arrive as data: URLs
+      .then(function (r) { return A.htmlStringToMd(r.value, { images: bag }); });
   }
 
   A.importFile = function (file, opt) {
     opt = opt || {};
     var ext = (file.name.split('.').pop() || '').toLowerCase();
     var title = file.name.replace(/\.[^.]+$/, '');
+    var bag = new ImageBag();
     var job;
     if (ext === 'pdf') job = (opt.bytes ? Promise.resolve(opt.bytes) : file.arrayBuffer()).then(function (buf) {
-      return A.pdfToMd(new Uint8Array(buf.slice ? buf.slice(0) : buf), { ocr: opt.ocr, onProgress: opt.onProgress });
+      return A.pdfToMd(new Uint8Array(buf.slice ? buf.slice(0) : buf), { ocr: opt.ocr, onProgress: opt.onProgress, images: bag });
     }).then(function (r) { r.title = r.title || title; return r; });
-    else if (ext === 'epub') job = epub(file).then(function (r) { return { title: r.title || title, md: r.md }; });
-    else if (ext === 'docx') job = docx(file).then(function (md) { return { title: title, md: md }; });
-    else if (ext === 'eml') job = file.text().then(A.emlToMd);
-    else if (ext === 'html' || ext === 'htm') job = file.text().then(function (s) { return { title: title, md: A.htmlStringToMd(s) }; });
+    else if (ext === 'epub') job = epub(file, bag).then(function (r) { return { title: r.title || title, md: r.md }; });
+    else if (ext === 'docx') job = docx(file, bag).then(function (md) { return { title: title, md: md }; });
+    else if (ext === 'eml') job = file.text().then(function (s) { return A.emlToMd(s, bag); });
+    else if (ext === 'html' || ext === 'htm') job = file.text().then(function (s) { return { title: title, md: A.htmlStringToMd(s, { images: bag }) }; });
     else job = file.text().then(function (s) { return { title: title, md: s }; });
-    return job.then(function (r) { r.kind = ext; if (opt.trim) r.md = A.trimReplies(r.md); return r; });
+    return job.then(function (r) {
+      r.kind = ext;
+      if (opt.trim) r.md = A.trimReplies(r.md);
+      return bag.done().then(function (images) { r.images = images; return r; });
+    });
   };
 })(window.Absorber = window.Absorber || {});

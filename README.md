@@ -21,6 +21,7 @@ Prose flashes one word at a time (RSVP), with the eye's focus letter fixed in pl
 - **Claude Code, Claude Desktop and OpenCode**: read their output live, in a window that floats over your terminal or chat.
 - **Paste** emails, Teams or Slack threads and web pages. Pasted tables stay as tables, and you can drop quoted replies and signatures.
 - **Library and bookmarks**: open `.pdf` `.epub` `.docx` `.html` `.eml` `.txt` `.md` files (or drag them onto the page). Each one is kept in your Library with your place saved. Reopen the app and you're back at the sentence where you stopped, with the page and percentage shown. It recognises the same file even if you rename or move it.
+- **Images included**: pictures and charts appear in place, shown whole like code and tables, in the reader and in the full text. This works for PDFs, EPUB, Word, emails (inline pictures), web pages, pasted content and AI answers.
 - **Accurate PDFs, including Russian**: headers, footers and page numbers are removed; words hyphenated across lines are joined; paragraphs and headings follow the page layout. Scanned pages are read with built-in **OCR (Russian + English)**.
 - **Ask AI**: stream answers from Claude or any OpenAI-compatible model (OpenAI, OpenRouter, Ollama, LM Studio).
 - **Go back easily**: back a sentence (button, ← or swipe right), back a word (Shift + ←), drag the progress bar, or tap any word in the full text. When you resume after a pause, the reader replays the sentence you were in.
@@ -108,6 +109,7 @@ Open **Library** to add a file or continue one you've started. Each entry shows 
   - **Never use OCR.**
 - **Re-read with OCR** on any PDF in the Library processes it again and keeps your bookmark.
 - OCR runs entirely in your browser ([Tesseract](https://tesseract-projectnaptha.github.io/), Russian + English). The first time downloads about 15 MB of language data, and it takes a few seconds per page.
+- **Images**: in PDFs, each embedded picture is cropped from the page, so chart labels drawn over it are kept. Small icons, logos repeated on many pages and full-page scan backgrounds are skipped. Charts drawn as vector lines rather than embedded pictures aren't detected yet. Images from files are stored in the Library with the text. Images on the web (in pasted pages or AI answers) load from their address, and show a caption if they can't.
 - The Library lives in this browser only. It isn't uploaded anywhere, so a different browser or device has its own.
 
 ## Keys

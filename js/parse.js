@@ -4,6 +4,7 @@
  *                                    o = offset of its source line in the text, n = word number in that line)
  *   { t:'b', kind:'code', lang, text, p, s }
  *   { t:'b', kind:'table', rows, p, s }
+ *   { t:'b', kind:'image', src, alt, p, s }   from ![alt](src); src may be a URL or img:N
  * The parse is prefix-stable: parsing a longer text never changes the items
  * produced for the shorter one, so a stream can be re-parsed as it grows.
  */
@@ -12,6 +13,7 @@
   var FENCE = /^\s{0,3}(`{3,}|~{3,})\s*([\w+#.-]*)/;
   var TROW = /^\s*\|.*\|\s*$/;
   var TSEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+  var IMG = /!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)/g;
   var END = /[.!?…]["'”’»)\]]*$/;
 
   function closer(fence) {
@@ -91,6 +93,23 @@
       while ((m = bodyText.match(/^>\s?(.*)$/))) bodyText = m[1];
       if ((m = bodyText.match(/^([-*+]|\d{1,3}[.)])\s+(.*)$/))) { bodyText = m[2]; list = true; }
       if (list || !inPara) { endPara(); startPara(); }
+      if (bodyText.indexOf('![') >= 0 && IMG.test(bodyText)) {
+        // Images become their own blocks, in place; text around them stays prose.
+        IMG.lastIndex = 0;
+        var last = 0, mm, nWords = 0;
+        while ((mm = IMG.exec(bodyText))) {
+          var before = inline(bodyText.slice(last, mm.index));
+          if (before.trim()) { addWords(before, 0, offs[i]); nWords += before.trim().split(/\s+/).length; }
+          endPara(); startPara();
+          items.push({ t: 'b', kind: 'image', src: mm[2], alt: inline(mm[1]).trim(), p: p, s: s, o: offs[i], n: nWords });
+          endPara(); startPara();
+          last = IMG.lastIndex;
+        }
+        IMG.lastIndex = 0;
+        var after = inline(bodyText.slice(last));
+        if (after.trim()) addWords(after, 0, offs[i]);
+        continue;
+      }
       addWords(inline(bodyText), 0, offs[i]);
     }
     return items;

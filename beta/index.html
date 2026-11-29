@@ -144,7 +144,10 @@
   <label class="check"><input type="checkbox" id="aiSummary"> With AI pacing, start with a short summary of what's ahead</label>
   <p class="sub">Your average speed stays at the wpm you set; only how it's spread across words and sentences changes.</p>
   <label class="check"><input type="checkbox" id="gaze"> Pause when I look away (uses the camera)</label>
-  <p class="sub">The camera turns on only while you read. Face detection runs on this device; no video is saved or sent. Glances and blinks don't count. Look back and reading resumes from the start of the sentence.</p>
+  <p class="sub">The camera turns on only while you read. Face and eye tracking runs on this device; no video is saved or sent. Glances and blinks don't count. Look back and reading resumes from the start of the sentence.</p>
+  <div class="row"><button type="button" class="btn" id="gazeCal">Calibrate where I look (12 s)</button> <button type="button" class="btn" id="gazeForget" hidden>Forget calibration</button></div>
+  <p class="sub" id="gazeCalState"></p>
+  <label class="check"><input type="checkbox" id="gazeShow"> Show where I'm looking (for testing; needs calibration)</label>
   <h3>Live feed from Claude Code and OpenCode</h3>
   <p class="sub">Run <code>npx github:iDevelopForU/AI-absorber</code> on your computer, then connect.</p>
   <label class="field">Bridge address<input id="bridge" type="url" spellcheck="false" autocomplete="off"></label>

@@ -15,7 +15,7 @@
   var DEF = { provider: 'anthropic', base: BASES.anthropic, model: 'claude-sonnet-5-5', key: '', remember: false,
     shape: true, blockMode: 'hold', rewind: true, wpm: 450, size: 'm',
     bridge: 'http://127.0.0.1:7717', bridgeOn: false, autoplayFeed: true, ocr: 'auto',
-    chunks: true, adaptive: true, importance: 'basic', aiSummary: true, gaze: false };
+    chunks: true, adaptive: true, importance: 'basic', aiSummary: true, gaze: false, gazeShow: false };
   var S = Object.assign({}, DEF, store.get(KEY + 'settings', {}));
   // v0.3 raised the default speed from 350 to 450 wpm; move people who never changed it.
   if (!S.v3) { if (S.wpm === 350) S.wpm = 450; S.v3 = true; }
@@ -298,6 +298,9 @@
   function gazeTracker() {
     if (gaze) return gaze;
     gaze = new A.Gaze({
+      model: gazeCal ? gazeCal.model : null,
+      target: gazeTarget,
+      onFrame: gazeFrame,
       onStatus: function (st) {
         if (st === 'starting') gazeDot('starting', 'Starting the camera…');
         else if (st === 'on') gazeDot('watching', 'Watching: reading pauses when you look away');
@@ -338,6 +341,127 @@
       gazeOffTimer = setTimeout(function () { if (gaze && gazePaused) { gazePaused = false; gaze.stop(); } }, 600000);
     }
   }
+
+  /* --- where on the screen: calibration, gaze point, learning from clicks --- */
+  var gazeCal = (function () {
+    var c = store.get(KEY + 'gazeCal', null);
+    return c && c.sw === screen.width && c.sh === screen.height && c.model ? c : null;
+  })();
+  var gazeCollect = null, gazeSeen = null;
+  /* Window position on the screen, so a calibration survives moving the window or using Float. */
+  function winOffset(w) {
+    w = w || window;
+    return { x: (w.screenX || 0) + Math.max(0, (w.outerWidth - w.innerWidth) / 2),
+             y: (w.screenY || 0) + Math.max(0, w.outerHeight - w.innerHeight) };
+  }
+  function gazeTarget() {
+    var w = stage.ownerDocument.defaultView || window, r = stage.getBoundingClientRect(), o = winOffset(w);
+    return { left: r.left + o.x, right: r.right + o.x, top: r.top + o.y, bottom: r.bottom + o.y };
+  }
+  function gazeFrame(j) {
+    if (gazeCollect) gazeCollect(j);
+    var dotEl = document.getElementById('gazeSeen');
+    if (!S.gazeShow || !j.point) { if (dotEl) dotEl.hidden = true; return; }
+    if (!dotEl) { dotEl = document.createElement('div'); dotEl.id = 'gazeSeen'; dotEl.className = 'gazeseen'; document.body.appendChild(dotEl); }
+    var o = winOffset(window), x = j.point.x - o.x, y = j.point.y - o.y;
+    gazeSeen = gazeSeen ? { x: gazeSeen.x + (x - gazeSeen.x) * 0.35, y: gazeSeen.y + (y - gazeSeen.y) * 0.35 } : { x: x, y: y };
+    dotEl.hidden = false;
+    dotEl.classList.toggle('off', j.state !== 'look');
+    dotEl.style.transform = 'translate(' + Math.round(gazeSeen.x) + 'px,' + Math.round(gazeSeen.y) + 'px)';
+  }
+  function calStatus() {
+    $('gazeCalState').textContent = gazeCal
+      ? 'Calibrated: about ' + gazeCal.err + ' px. Reading pauses when your eyes leave the reader.'
+      : 'Not calibrated: reading pauses when you look off the screen.';
+    $('gazeForget').hidden = !gazeCal;
+  }
+  function saveCal(samples) {
+    var model = A.gazeFit(samples);
+    if (!model) return null;
+    gazeCal = { model: model, err: gazeCal && gazeCal.err || model.err, samples: samples, sw: screen.width, sh: screen.height, at: Date.now() };
+    store.set(KEY + 'gazeCal', gazeCal);
+    if (gaze) gaze.setModel(model);
+    return gazeCal;
+  }
+  /* Look at 9 dots, about 1.3 seconds each. */
+  function calibrate() {
+    closeSheets();
+    if (reader.playing) reader.pause();
+    var g = gazeTracker();
+    var ov = document.createElement('div'); ov.className = 'calib';
+    ov.innerHTML = '<p class="calmsg">Starting the camera…</p><span class="caldot" hidden></span><button type="button" class="calstop">Cancel</button>';
+    document.body.appendChild(ov);
+    var msg = ov.querySelector('.calmsg'), dotEl = ov.querySelector('.caldot'), cancelled = false;
+    function end(text, ms) {
+      gazeCollect = null; ov.remove();
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
+      if (!reader.playing && !gazePaused) gazeOffTimer = setTimeout(function () { if (gaze && !reader.playing) gaze.stop(); }, 20000);
+      if (text) notice(text, ms || 7000);
+      calStatus();
+    }
+    ov.querySelector('.calstop').addEventListener('click', function () { cancelled = true; end(); });
+    try { if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {}); } catch (e) {}
+    var spots = [[.5, .5], [.08, .1], [.92, .1], [.92, .9], [.08, .9], [.5, .1], [.92, .5], [.5, .9], [.08, .5]];
+    var samples = [], seen = 0;
+    (g.running ? Promise.resolve() : g.start()).then(function () {
+      msg.textContent = 'Keep your head still and look at each dot until it disappears.';
+      return new Promise(function (r) { setTimeout(r, 1200); });
+    }).then(function () {
+      var i = 0;
+      return new Promise(function (done) {
+        function next() {
+          if (cancelled) return done();
+          if (i >= spots.length) return done();
+          var sp = spots[i], x = sp[0] * innerWidth, y = sp[1] * innerHeight, t0 = performance.now(), id = i;
+          dotEl.hidden = false; dotEl.style.left = x + 'px'; dotEl.style.top = y + 'px';
+          dotEl.classList.remove('go'); void dotEl.offsetWidth; dotEl.classList.add('go');
+          var o = winOffset(window);
+          gazeCollect = function (j) {
+            if (j.f && j.state !== 'closed') seen++;
+            var t = performance.now() - t0;
+            if (t > 500 && j.f && j.state !== 'closed') samples.push({ f: j.f, x: x + o.x, y: y + o.y, pt: id });
+          };
+          i++;
+          setTimeout(next, 1300);
+        }
+        next();
+      });
+    }).then(function () {
+      if (cancelled) return;
+      var pts = {}; samples.forEach(function (s) { pts[s.pt] = 1; });
+      if (Object.keys(pts).length < 6 || samples.length < 20) {
+        end(seen ? 'Couldn’t see your eyes clearly enough. Try more light on your face, and keep your head still.' : 'Couldn’t see your face. Check the camera and the light, then try again.', 9000);
+        return;
+      }
+      // Honest accuracy: predict each dot from a model trained on the other dots.
+      var err = 0, n = 0;
+      Object.keys(pts).forEach(function (k) {
+        var m = A.gazeFit(samples.filter(function (s) { return String(s.pt) !== k; }));
+        if (!m) return;
+        samples.filter(function (s) { return String(s.pt) === k; }).forEach(function (s) {
+          var p = A.gazePoint(m, s.f); err += Math.hypot(p.x - s.x, p.y - s.y); n++;
+        });
+      });
+      gazeCal = null;
+      var c = saveCal(samples);
+      if (!c) { end('Calibration didn’t work. Try again.'); return; }
+      c.err = Math.round(err / Math.max(1, n)); store.set(KEY + 'gazeCal', c);
+      if (!S.gaze) { S.gaze = true; saveSettings(); $('gaze').checked = true; gazeDot(); }
+      end('Calibrated: about ' + c.err + ' px. Turn on “Show where I’m looking” in settings to check it.', 9000);
+    }).catch(function (e) { end('Couldn’t use the camera (' + (e && e.message || e) + ').', 9000); });
+  }
+  /* You usually look at what you tap: each tap fine-tunes the calibration. */
+  function learnFromTap(ev) {
+    if (!gazeCal || !gaze || !gaze.running || gazeCollect) return;
+    var j = gaze.latest;
+    if (!j || !j.f || j.state === 'closed') return;
+    var w = (ev.target && ev.target.ownerDocument && ev.target.ownerDocument.defaultView) || window, o = winOffset(w);
+    var calib = gazeCal.samples.filter(function (s) { return s.pt !== 'tap'; });
+    var taps = gazeCal.samples.filter(function (s) { return s.pt === 'tap'; }).slice(-59);
+    taps.push({ f: j.f, x: ev.clientX + o.x, y: ev.clientY + o.y, pt: 'tap', w: 0.5 });
+    saveCal(calib.concat(taps));
+  }
+  document.addEventListener('pointerdown', learnFromTap, true);
 
   /* ---------- documents ---------- */
   /* Bookmark: library documents save a text anchor of the current word. */
@@ -881,7 +1005,7 @@
     $('rewind').checked = S.rewind; $('size').value = S.size;
     $('bridge').value = S.bridge; $('autoplayFeed').checked = S.autoplayFeed; $('ocr').value = S.ocr;
     $('chunks').value = S.chunks ? '1' : '0'; $('adaptive').value = S.adaptive ? '1' : '0';
-    $('importance').value = S.importance; $('aiSummary').checked = S.aiSummary; $('gaze').checked = S.gaze;
+    $('importance').value = S.importance; $('aiSummary').checked = S.aiSummary; $('gaze').checked = S.gaze; $('gazeShow').checked = S.gazeShow; calStatus();
     stage.classList.remove('size-s', 'size-m', 'size-l'); stage.classList.add('size-' + S.size);
     $('wpmOut').textContent = S.wpm;
   }
@@ -903,6 +1027,14 @@
 
   /* Beta: absorb settings */
   $('chunks').addEventListener('change', function () { S.chunks = this.value === '1'; saveSettings(); rebuild(); });
+  $('gazeCal').addEventListener('click', calibrate);
+  $('gazeForget').addEventListener('click', function () {
+    gazeCal = null; store.set(KEY + 'gazeCal', null); if (gaze) gaze.setModel(null); calStatus();
+  });
+  $('gazeShow').addEventListener('change', function () {
+    S.gazeShow = this.checked; saveSettings();
+    if (!S.gazeShow) { var d = document.getElementById('gazeSeen'); if (d) d.hidden = true; }
+  });
   $('gaze').addEventListener('change', function () {
     S.gaze = this.checked; saveSettings();
     if (!S.gaze) { gazePaused = false; if (gaze) gaze.stop(); gazeDot(); }
@@ -943,7 +1075,9 @@
   A.app = {
     read: function (text, title) { loadDoc(title || 'Text', text, { autoplay: true }); },
     stream: function (title) { return startStream(title || 'Stream'); },
-    reader: reader
+    reader: reader,
+    gaze: function () { return gazeTracker(); },
+    calibrate: calibrate
   };
   window.addEventListener('message', function (e) {
     var d = e.data;

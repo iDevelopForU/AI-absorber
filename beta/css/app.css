@@ -179,3 +179,13 @@ html,body{overflow-x:hidden}
 .gazedot.away{background:#ffb020;animation:gazepulse 1.2s ease-in-out infinite}
 @keyframes gazepulse{50%{opacity:.35}}
 .doc{right:34px}
+/* Gaze calibration and the "where I'm looking" dot */
+.calib{position:fixed;inset:0;z-index:60;background:#0b0b0b;color:#eee;touch-action:none}
+.calmsg{position:absolute;left:50%;top:50%;transform:translate(-50%,calc(-50% + 64px));max-width:80vw;text-align:center;margin:0;font-size:15px;opacity:.8}
+.caldot{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 6px rgba(34,227,107,.18)}
+.caldot::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#000}
+.caldot.go{animation:calshrink 1.3s ease-in forwards}
+@keyframes calshrink{0%{transform:scale(1.6)}80%{transform:scale(.55)}100%{transform:scale(.45);opacity:.4}}
+.calstop{position:absolute;right:16px;bottom:16px;background:transparent;color:#ccc;border-color:#333}
+.gazeseen{position:fixed;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:2px solid var(--mint);background:rgba(34,227,107,.12);pointer-events:none;z-index:55;transition:transform .08s linear}
+.gazeseen.off{border-color:#ffb020;background:rgba(255,176,32,.12)}

@@ -236,15 +236,16 @@
     for (var k = a; k <= b; k++) if (spans[k]) { spans[k].classList.add('on'); lastOnList.push(spans[k]); }
     lastOn = spans[a] || null;
     if (!lastOn) return;
-    var top = lastOn.offsetTop, h = ctx.clientHeight;
+    // Measured on screen: paragraphs use content-visibility, which changes what offsetTop is relative to.
+    var top = lastOn.getBoundingClientRect().top - ctx.getBoundingClientRect().top + ctx.scrollTop, h = ctx.clientHeight;
     if (center || top < ctx.scrollTop + 20 || top > ctx.scrollTop + h - 60) ctx.scrollTop = top - h / 3;
   }
 
-  function renderContext(items) {
-    if (items.length < rendered || rendered === 0) {
+  function renderContext(items, partial) {
+    if (!partial && (items.length < rendered || rendered === 0)) {
       ctx.replaceChildren(); spans = []; paraEls = {}; rendered = 0; lastOn = null;
     }
-    var frag = document.createDocumentFragment(), target = rendered === 0 ? frag : ctx;
+    var frag = document.createDocumentFragment(), target = rendered === 0 || partial ? frag : ctx;
     for (var i = rendered; i < items.length; i++) {
       var it = items[i];
       if (it.t === 'b') {
@@ -259,7 +260,7 @@
       var sp = document.createElement('span'); sp.dataset.i = i; sp.textContent = it.w;
       pe.appendChild(sp); spans[i] = sp;
     }
-    if (target === frag) ctx.appendChild(frag);
+    if (target === frag || partial) ctx.appendChild(frag);
     rendered = items.length;
     if (!items.length) {
       var e = document.createElement('p'); e.className = 'empty';
@@ -300,12 +301,40 @@
   }
   function sentenceStart(items, i) { var s = items[i] && items[i].s; while (i > 0 && items[i - 1].s === s) i--; return i; }
 
+  /* Big books are prepared in steps, with a progress bar, so the page never freezes. */
+  var BIG_DOC = 150000, loadSeq = 0;
+  function frame() { return new Promise(function (r) { requestAnimationFrame(function () { setTimeout(r, 0); }); }); }
   function loadDoc(title, md, opt) {
     opt = opt || {};
+    var my = ++loadSeq;
     savePos();
     stopStream(); streamId++;
     $('latest').hidden = true;
-    var items = A.parse(md);
+    var big = md.length > BIG_DOC;
+    if (!big) { setupDoc(title, A.parse(md), opt); renderContext(docItems); finishDoc(opt); return; }
+    reader.pause();
+    var say = function (f) { progress('Preparing ' + title + '…', f); };
+    say(0.03);
+    frame().then(function () {
+      if (my !== loadSeq) return;
+      var items = A.parse(md);
+      say(0.15);
+      return frame().then(function () {
+        if (my !== loadSeq) return;
+        setupDoc(title, items, opt);
+        say(0.3);
+        return renderContextAsync(items, my, function (f) { say(0.3 + 0.7 * f); });
+      }).then(function (ok) {
+        if (!ok || my !== loadSeq) return;
+        progressDone();
+        var u = units[reader.cur];
+        if (u) highlight(u.i0 != null ? u.i0 : reader.cur, u.i1 != null ? u.i1 : reader.cur, true);
+        finishDoc(opt);
+      });
+    }).catch(function (e) { notice('Could not prepare ' + title + ': ' + e.message, 8000); });
+  }
+  /* Everything except the full-text pane: words, reading units, position. */
+  function setupDoc(title, items, opt) {
     var rec = opt.rec || null;
     doc = { title: title, libId: rec ? rec.id : '', pages: rec && rec.pages || null, streaming: false };
     resetImages(rec ? rec.images : opt.images);
@@ -315,13 +344,17 @@
     ai = { scores: {}, toS: -1, busy: false, failed: false };
     hideSummary(true);
     $('docTitle').textContent = title;
-    rendered = 0; renderContext(items);
+    rendered = 0; ctx.replaceChildren(); spans = []; paraEls = {}; lastOn = null; lastOnList = [];
     var start = 0;
     if (rec && rec.pos && !rec.done) start = sentenceStart(items, A.findPos(items, rec.pos));
+    doc.start = start;
     build(true);
     reader.load(units, { start: A.unitOf(units, start) });
+  }
+  function finishDoc(opt) {
+    var items = docItems, title = doc.title, rec = opt.rec || null, start = doc.start || 0;
     // Word frequencies load in the background; re-time once they arrive.
-    if (S.adaptive) { var forItems = docItems; A.loadFreq(A.langOf(items)).then(function (m, again) { if (docItems === forItems && !freqReady[A.langOf(items)]) { freqReady[A.langOf(items)] = 1; rebuild(); } }); }
+    if (S.adaptive) { var forItems = docItems; A.loadFreq(A.langOf(items)).then(function () { if (docItems === forItems && !freqReady[A.langOf(items)]) { freqReady[A.langOf(items)] = 1; rebuild(); } }); }
     if (S.importance === 'ai' && !/^Welcome/.test(title)) maybeAnalyze(units[reader.cur], true);
     if (rec) {
       A.lib.patch(rec.id, { opened: Date.now(), words: items.length });
@@ -333,6 +366,21 @@
       }
     }
     if (opt.autoplay) reader.play();
+  }
+  /* Build the full-text pane a slice at a time, letting the page breathe between slices. */
+  function renderContextAsync(items, my, onProg) {
+    var STEP = 12000;
+    return new Promise(function (done) {
+      function step() {
+        if (my !== loadSeq) { done(false); return; }
+        var end = Math.min(items.length, rendered + STEP);
+        renderContext(items.slice(0, end), true);
+        onProg(end / Math.max(1, items.length));
+        if (end >= items.length) { done(true); return; }
+        frame().then(step);
+      }
+      step();
+    });
   }
 
   var streamId = 0;

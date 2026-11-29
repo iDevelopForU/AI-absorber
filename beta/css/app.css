@@ -170,3 +170,5 @@ html,body{overflow-x:hidden}
 .context .cblock table{width:calc(100% - 24px);max-width:calc(100% - 24px);table-layout:fixed}
 .context .cblock th,.context .cblock td{overflow-wrap:break-word;word-break:normal;hyphens:auto}
 .context img,.context figure,.context svg{max-width:100%;height:auto}
+/* Long books: the browser only lays out paragraphs near the screen */
+.context>p,.context>.ch{content-visibility:auto;contain-intrinsic-size:auto 5em}

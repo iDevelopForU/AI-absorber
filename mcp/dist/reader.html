@@ -360,13 +360,13 @@ figure.img{margin:0;display:flex;flex-direction:column;align-items:center;gap:6p
 
   R.toggle = function () { (this.playing || this.waiting) ? this.pause() : this.play(); };
 
-  /* On resume: back to the start of the sentence, or 4 words if it is long. */
+  /* On resume after a pause: back to the start of the current sentence. */
   R.rewindPoint = function () {
     var c = this.cur, it = this.items;
     if (c < 0) return 0;
     var s = it[c].s, j = c;
     while (j > 0 && it[j - 1].s === s) j--;
-    return c - j > 12 ? Math.max(j, c - 4) : j;
+    return j;
   };
 
   R.seek = function (j) {

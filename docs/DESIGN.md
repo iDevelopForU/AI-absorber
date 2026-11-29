@@ -39,7 +39,7 @@ Missing a word is the main fear with RSVP, so recovery is one action away everyw
 | "What was that?" | **Back a sentence**: ← key, back button, or swipe right. A second press within the first two words of a sentence goes one sentence further back. |
 | Precise | Shift + ← / → moves one word. |
 | Lost the thread | **Pause.** The full-text pane keeps the current word highlighted and centred. Tap any word to jump there. |
-| Coming back | **Rewind on resume**: playing after a pause restarts the current sentence (or the last 4 words if the sentence is long). |
+| Coming back | **Rewind on resume**: playing after a pause restarts from the beginning of the current sentence. |
 | Far jump | Drag the progress bar. |
 
 The full text is always visible next to the stage. RSVP is a lens on the text, not a replacement for it.

@@ -24,7 +24,7 @@ Prose flashes one word at a time (RSVP), with the eye's focus letter fixed in pl
 - **Images included**: pictures and charts appear in place, shown whole like code and tables, in the reader and in the full text. This works for PDFs, EPUB, Word, emails (inline pictures), web pages, pasted content and AI answers.
 - **Accurate PDFs, including Russian**: headers, footers and page numbers are removed; words hyphenated across lines are joined; paragraphs and headings follow the page layout. Scanned pages are read with built-in **OCR (Russian + English)**.
 - **Ask AI**: stream answers from Claude or any OpenAI-compatible model (OpenAI, OpenRouter, Ollama, LM Studio).
-- **Go back easily**: back a sentence (button, ← or swipe right), back a word (Shift + ←), drag the progress bar, or tap any word in the full text. When you resume after a pause, the reader replays the sentence you were in.
+- **Go back easily**: back a sentence (button, ← or swipe right), back a word (Shift + ←), drag the progress bar, or tap any word in the full text. When you resume after a pause, the reader starts again from the beginning of the sentence you were in.
 - No account and no tracking. Everything runs in your browser or on your own machine.
 
 ## Install

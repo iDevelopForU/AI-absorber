@@ -18,7 +18,7 @@ AI Absorber (https://idevelopforu.github.io/AI-absorber/) shows prose one word o
 - Use markdown images `![alt](https://...)` only with a meaningful alt text.
 - Give each section a heading. Headings get a pause and help the reader keep their place.
 - Keep numbers, names and negations ("not", "не") explicit. The reader gives them extra time, so don't bury them in long sentences.
-- Write other languages the same way. For Russian, use «» quotes and normal Cyrillic punctuation.
+- Write in the user's language, with the same rules and that language's normal quotes and punctuation.
 
 ## 2. Deliver it
 

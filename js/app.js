@@ -404,7 +404,13 @@
     savePos();
     A.lib.get(id).then(function (rec) {
       if (!rec) return;
-      if (rec.ver !== verFor(rec.kind) && rec.file) { reread(id); return; }
+      if (rec.ver !== verFor(rec.kind)) {
+        if (rec.file) { notice('Updating ' + rec.title + ' to the latest version (adds images)…', 60000); reread(id); return; }
+        loadDoc(rec.title, rec.md, { rec: rec });
+        notice('This copy was saved by an older version. Open the file again to add its images.', 9000,
+          { label: 'Open file', fn: function () { $('file').click(); } });
+        return;
+      }
       closeSheets(); loadDoc(rec.title, rec.md, { rec: rec });
     });
   }
@@ -674,7 +680,8 @@
   loadDoc('Welcome — tap the word to start', DEMO);
   (function () {
     var last = lastBook;
-    if (last) A.lib.get(last).then(function (rec) { if (rec && rec.md && doc.title.indexOf('Welcome') === 0) loadDoc(rec.title, rec.md, { rec: rec }); });
+    // Through openFromLibrary, so a copy made by an older version is re-read first (e.g. to add images).
+    if (last) A.lib.get(last).then(function (rec) { if (rec && rec.md && doc.title.indexOf('Welcome') === 0) openFromLibrary(rec.id); });
   })();
   (function () {
     var q = null;

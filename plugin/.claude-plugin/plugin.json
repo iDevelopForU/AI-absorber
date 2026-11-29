@@ -1,11 +1,18 @@
 {
   "name": "ai-absorber",
-  "displayName": "AI Absorber",
-  "version": "0.6.0",
-  "description": "Speed-read AI answers: write RSVP-friendly replies and deliver them to the AI Absorber reader (web app, Claude Desktop extension or the local bridge).",
-  "author": { "name": "iDevelopForU", "url": "https://github.com/iDevelopForU" },
+  "version": "0.7.0",
+  "description": "Speed-read AI answers in the AI Absorber reader: a speed-read skill plus the speed_read tool, which shows answers word by word with code and tables whole.",
+  "author": {
+    "name": "iDevelopForU",
+    "url": "https://github.com/iDevelopForU"
+  },
   "homepage": "https://idevelopforu.github.io/AI-absorber/",
   "repository": "https://github.com/iDevelopForU/AI-absorber",
   "license": "MIT",
-  "keywords": ["speed reading", "rsvp", "reader", "accessibility"]
+  "keywords": [
+    "speed reading",
+    "rsvp",
+    "reader",
+    "accessibility"
+  ]
 }

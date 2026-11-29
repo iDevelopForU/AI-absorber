@@ -335,7 +335,7 @@
       var chain = Promise.resolve();
       for (var n = 1; n <= doc.numPages; n++) (function (n) {
         chain = chain.then(function () {
-          if (n % 10 === 1) say('Reading page ' + n + ' of ' + doc.numPages + '…');
+          say('Reading page ' + n + ' of ' + doc.numPages + '…', (n - 1) / doc.numPages);
           return doc.getPage(n);
         }).then(function (pg) {
           var H = pg.getViewport({ scale: 1 }).height;
@@ -356,7 +356,7 @@
         var chain = Promise.resolve();
         need.forEach(function (p, i) {
           chain = chain.then(function () {
-            say('OCR: page ' + p.n + ' (' + (i + 1) + ' of ' + need.length + ')…');
+            say('OCR: page ' + p.n + ' (' + (i + 1) + ' of ' + need.length + ')…', i / need.length);
             return doc.getPage(p.n);
           }).then(function (pg) { return ocrPage(pg, worker); })
             .then(function (paras) { p.ocr = true; p.paras = paras; });
@@ -372,8 +372,8 @@
       if (!withFigs.length) return;
       say('Extracting images from ' + withFigs.length + ' page' + (withFigs.length > 1 ? 's' : '') + '…');
       var chain = Promise.resolve();
-      withFigs.forEach(function (p) {
-        chain = chain.then(function () { return doc.getPage(p.n); }).then(function (pg) { return cropImages(pg, p, bag); })
+      withFigs.forEach(function (p, i) {
+        chain = chain.then(function () { say('Extracting images: page ' + p.n + ' (' + (i + 1) + ' of ' + withFigs.length + ')…', i / withFigs.length); return doc.getPage(p.n); }).then(function (pg) { return cropImages(pg, p, bag); })
           .catch(function () { p.figs = []; });
       });
       return chain;

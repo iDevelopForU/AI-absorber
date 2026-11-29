@@ -65,7 +65,7 @@
   function fmt(ms) { var s = Math.round(ms / 1000), m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); }
   var noticeTimer = 0;
   function notice(msg, ms, action) {
-    var n = $('notice'); n.textContent = msg; n.hidden = false;
+    var n = $('notice'); n.classList.remove('loading'); n.textContent = msg; n.hidden = false;
     if (action) {
       var b = document.createElement('button');
       b.type = 'button'; b.textContent = action.label;
@@ -74,6 +74,29 @@
     }
     clearTimeout(noticeTimer); noticeTimer = setTimeout(function () { n.hidden = true; }, ms || 4000);
   }
+  /* Loading message with a progress bar. frac 0..1 fills the bar; leave it out for a moving bar. */
+  function progress(msg, frac) {
+    var n = $('notice');
+    var t = n.querySelector('.ptext'), bar = n.querySelector('.pbar');
+    if (!t || !bar) {
+      n.textContent = '';
+      n.appendChild(t = document.createElement('span')); t.className = 'ptext';
+      n.appendChild(bar = document.createElement('span')); bar.className = 'pbar';
+      bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100');
+      bar.appendChild(document.createElement('i'));
+    }
+    t.textContent = msg; n.hidden = false; n.classList.add('loading');
+    var known = typeof frac === 'number' && isFinite(frac);
+    bar.classList.toggle('busy', !known);
+    if (known) {
+      var pc = Math.max(2, Math.min(100, Math.round(frac * 100)));
+      bar.firstChild.style.width = pc + '%'; bar.setAttribute('aria-valuenow', String(pc));
+    } else { bar.firstChild.style.width = ''; bar.removeAttribute('aria-valuenow'); }
+    clearTimeout(noticeTimer); noticeTimer = setTimeout(function () { n.hidden = true; }, 180000);
+  }
+  function progressDone() { var n = $('notice'); n.hidden = true; n.classList.remove('loading'); n.textContent = ''; }
+  /* Let the browser paint the bar before heavy synchronous work. */
+  function paintThen(fn) { requestAnimationFrame(function () { setTimeout(fn, 0); }); }
 
   /* ---------- rendering ---------- */
   function setWord(w, h) {
@@ -447,13 +470,13 @@
     if (!file) return;
     closeSheets();
     savePos();
-    notice('Opening ' + file.name + '…', 60000);
+    progress('Opening ' + file.name + '…');
     var ext = (file.name.split('.').pop() || '').toLowerCase();
     var buf, id;
     file.arrayBuffer().then(function (b) { buf = b; return A.fileId(b, file); })
       .then(function (fid) { id = fid; return A.lib.get(id); })
       .then(function (old) {
-        if (old && old.md && old.ver === verFor(ext) && !ocr) { $('notice').hidden = true; loadDoc(old.title, old.md, { rec: old }); return; }
+        if (old && old.md && old.ver === verFor(ext) && !ocr) { progress('Preparing ' + old.title + '…'); paintThen(function () { progressDone(); loadDoc(old.title, old.md, { rec: old }); }); return; }
         return importAndStore(file, buf, id, old, ocr);
       })
       .catch(function (e) { notice('Could not open ' + file.name + ': ' + e.message, 8000); });
@@ -461,7 +484,7 @@
   function importAndStore(file, buf, id, old, ocr) {
     var ext = (file.name.split('.').pop() || '').toLowerCase();
     return A.importFile(file, { bytes: buf, trim: $('trimPaste').checked, ocr: ocr || S.ocr,
-      onProgress: function (m) { notice(m, 120000); } })
+      onProgress: function (m, f) { progress(m, f); } })
       .then(function (r) {
         if (!r.md.trim()) {
           notice('No readable text found in ' + file.name + (ext === 'pdf' && S.ocr === 'never' ? '. Turn on OCR in the Library to read scanned pages.' : '.'), 9000);
@@ -475,8 +498,9 @@
           pos: old && old.pos || null, done: false,
           file: ext === 'pdf' && file.size <= A.lib.MAX_KEEP_FILE ? new Blob([buf], { type: 'application/pdf' }) : (old && old.file) || null
         };
+        progress('Saving to your library…');
         return A.lib.put(rec).then(function () {
-          $('notice').hidden = true;
+          progressDone();
           loadDoc(rec.title, rec.md, { rec: rec });
           if (r.badPages) notice(r.badPages + ' page' + (r.badPages > 1 ? 's' : '') + ' had unreadable text. Re-read with OCR from the Library if words look wrong.', 9000,
             { label: 'Use OCR', fn: function () { reread(rec.id, 'always'); } });
@@ -490,24 +514,27 @@
       if (!rec || !rec.file) { notice('The original file isn’t stored. Open it again to re-read it.', 6000); return; }
       var f = new File([rec.file], rec.name || rec.title + '.pdf', { type: 'application/pdf' });
       closeSheets();
-      notice('Re-reading ' + rec.title + '…', 120000);
+      progress('Re-reading ' + rec.title + '…');
       rec.file.arrayBuffer().then(function (buf) { return importAndStore(f, buf, id, rec, ocr); })
         .catch(function (e) { notice('Could not re-read: ' + e.message, 8000); });
     });
   }
   function openFromLibrary(id) {
     savePos();
+    progress('Opening from your library…');
     A.lib.get(id).then(function (rec) {
-      if (!rec) return;
+      if (!rec) { progressDone(); return; }
       if (rec.ver !== verFor(rec.kind)) {
-        if (rec.file) { notice('Updating ' + rec.title + ' to the latest version (adds images)…', 60000); reread(id); return; }
-        loadDoc(rec.title, rec.md, { rec: rec });
+        if (rec.file) { progress('Updating ' + rec.title + ' to the latest version (adds images)…'); reread(id); return; }
+        progressDone(); loadDoc(rec.title, rec.md, { rec: rec });
         notice('This copy was saved by an older version. Open the file again to add its images.', 9000,
           { label: 'Open file', fn: function () { $('file').click(); } });
         return;
       }
-      closeSheets(); loadDoc(rec.title, rec.md, { rec: rec });
-    });
+      closeSheets();
+      progress('Preparing ' + rec.title + '…');
+      paintThen(function () { progressDone(); loadDoc(rec.title, rec.md, { rec: rec }); });
+    }).catch(function (e) { notice('Could not open from the library: ' + e.message, 8000); });
   }
 
   /* ---------- library sheet ---------- */

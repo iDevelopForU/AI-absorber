@@ -172,3 +172,10 @@ html,body{overflow-x:hidden}
 .context img,.context figure,.context svg{max-width:100%;height:auto}
 /* Long books: the browser only lays out paragraphs near the screen */
 .context>p,.context>.ch{content-visibility:auto;contain-intrinsic-size:auto 5em}
+/* Pause when I look away: camera indicator on the stage */
+.gazedot{position:absolute;top:14px;right:14px;width:10px;height:10px;border-radius:50%;background:#555;box-shadow:0 0 0 3px rgba(255,255,255,.06);z-index:2}
+.gazedot.starting{animation:gazepulse 1s ease-in-out infinite}
+.gazedot.watching{background:var(--mint)}
+.gazedot.away{background:#ffb020;animation:gazepulse 1.2s ease-in-out infinite}
+@keyframes gazepulse{50%{opacity:.35}}
+.doc{right:34px}

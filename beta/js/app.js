@@ -15,7 +15,7 @@
   var DEF = { provider: 'anthropic', base: BASES.anthropic, model: 'claude-sonnet-5-5', key: '', remember: false,
     shape: true, blockMode: 'hold', rewind: true, wpm: 450, size: 'm',
     bridge: 'http://127.0.0.1:7717', bridgeOn: false, autoplayFeed: true, ocr: 'auto',
-    chunks: true, adaptive: true, importance: 'basic', aiSummary: true };
+    chunks: true, adaptive: true, importance: 'basic', aiSummary: true, gaze: false };
   var S = Object.assign({}, DEF, store.get(KEY + 'settings', {}));
   // v0.3 raised the default speed from 350 to 450 wpm; move people who never changed it.
   if (!S.v3) { if (S.wpm === 350) S.wpm = 450; S.v3 = true; }
@@ -270,6 +270,7 @@
   }
 
   function onState(r) {
+    gazeState(r);
     document.body.classList.toggle('playing', r.playing || r.waiting);
     leftEl.classList.toggle('playing', r.playing || r.waiting);
     $('play').setAttribute('aria-label', r.playing || r.waiting ? 'Pause' : 'Play');
@@ -288,6 +289,55 @@
 
   var reader = new A.Reader({ wpm: S.wpm, blockMode: S.blockMode, rewind: S.rewind, onShow: onShow, onState: onState,
     onEnd: function () { savePos(); } });
+
+  /* ---------- pause when I look away ---------- */
+  var gaze = null, gazePaused = false, gazeOffTimer = 0, gazeResuming = false;
+  function gazeDot(cls, title) {
+    var d = $('gazeDot'); d.hidden = !S.gaze; d.className = 'gazedot ' + (cls || ''); if (title) d.title = title;
+  }
+  function gazeTracker() {
+    if (gaze) return gaze;
+    gaze = new A.Gaze({
+      onStatus: function (st) {
+        if (st === 'starting') gazeDot('starting', 'Starting the camera…');
+        else if (st === 'on') gazeDot('watching', 'Watching: reading pauses when you look away');
+        else gazeDot('', 'Camera off');
+      },
+      onChange: function (attending) {
+        if (!attending) {
+          if (!reader.playing) return;
+          gazePaused = true; reader.pause();
+          gazeDot('away', 'Paused: look back to continue');
+          hintEl.textContent = 'Paused · look back at the screen to continue';
+        } else if (gazePaused) {
+          gazePaused = false; gazeResuming = true; reader.play(); gazeResuming = false;
+          gazeDot('watching', 'Watching: reading pauses when you look away');
+        }
+      }
+    });
+    return gaze;
+  }
+  /* The camera runs while you read, and a little after a pause caused by looking away. */
+  function gazeState(r) {
+    if (!S.gaze) return;
+    var reading = r.playing || r.waiting;
+    if (reading) {
+      if (!gazeResuming) gazePaused = false;
+      clearTimeout(gazeOffTimer);
+      var g = gazeTracker();
+      if (!g.running) g.start().catch(function (e) {
+        S.gaze = false; saveSettings(); $('gaze').checked = false; gazeDot();
+        notice('Couldn’t use the camera (' + (e && e.message || e) + '). “Pause when I look away” is off.', 9000);
+      });
+    } else if (!gazePaused) {
+      clearTimeout(gazeOffTimer);
+      gazeOffTimer = setTimeout(function () { if (gaze && !reader.playing && !gazePaused) gaze.stop(); }, 20000);
+    } else {
+      // Waiting for you to look back: give up after 10 minutes so the camera doesn't stay on.
+      clearTimeout(gazeOffTimer);
+      gazeOffTimer = setTimeout(function () { if (gaze && gazePaused) { gazePaused = false; gaze.stop(); } }, 600000);
+    }
+  }
 
   /* ---------- documents ---------- */
   /* Bookmark: library documents save a text anchor of the current word. */
@@ -831,7 +881,7 @@
     $('rewind').checked = S.rewind; $('size').value = S.size;
     $('bridge').value = S.bridge; $('autoplayFeed').checked = S.autoplayFeed; $('ocr').value = S.ocr;
     $('chunks').value = S.chunks ? '1' : '0'; $('adaptive').value = S.adaptive ? '1' : '0';
-    $('importance').value = S.importance; $('aiSummary').checked = S.aiSummary;
+    $('importance').value = S.importance; $('aiSummary').checked = S.aiSummary; $('gaze').checked = S.gaze;
     stage.classList.remove('size-s', 'size-m', 'size-l'); stage.classList.add('size-' + S.size);
     $('wpmOut').textContent = S.wpm;
   }
@@ -853,6 +903,11 @@
 
   /* Beta: absorb settings */
   $('chunks').addEventListener('change', function () { S.chunks = this.value === '1'; saveSettings(); rebuild(); });
+  $('gaze').addEventListener('change', function () {
+    S.gaze = this.checked; saveSettings();
+    if (!S.gaze) { gazePaused = false; if (gaze) gaze.stop(); gazeDot(); }
+    else { gazeDot('', 'Camera turns on when you press play'); if (reader.playing) gazeState({ playing: true }); }
+  });
   $('adaptive').addEventListener('change', function () {
     S.adaptive = this.value === '1'; saveSettings();
     if (S.adaptive && docItems.length) A.loadFreq(A.langOf(docItems)).then(rebuild); else rebuild();

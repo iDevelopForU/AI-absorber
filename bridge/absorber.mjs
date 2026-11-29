@@ -19,7 +19,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const VERSION = '0.5.0';
+const VERSION = '0.6.0';
 
 /* ---------------- CLI ---------------- */
 const argv = process.argv.slice(2);
@@ -42,6 +42,10 @@ Usage:
   ai-absorber [serve] [options]      start the bridge and open the reader
   ai-absorber send [--title T] [text…]   send text (or stdin) to a running bridge
   ai-absorber hook-config            print the Claude Code Stop-hook JSON
+  ai-absorber install [--agents] [--project] [--no-opencode]
+                                     install the speed-read skill (Claude Code, OpenCode,
+                                     other agents) and the OpenCode plugin
+  ai-absorber uninstall [--agents] [--project]   remove them again
 
 Options:
   --port N                 port (default 7717, or AI_ABSORBER_PORT)
@@ -58,6 +62,30 @@ Options:
 
 if (cmd === 'hook-config') {
   console.log(JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'http', url: `${BASE}/hook/claude-code`, timeout: 5 }] }] } }, null, 2));
+  process.exit(0);
+}
+
+if (cmd === 'install' || cmd === 'uninstall') {
+  // Skill: Claude Code reads ~/.claude/skills; OpenCode reads that too, plus its own folders.
+  const home = os.homedir(), proj = has('project') ? process.cwd() : null;
+  const base = proj || home;
+  const skillSrc = path.join(ROOT, 'plugin', 'skills', 'speed-read');
+  const ocDir = proj ? path.join(proj, '.opencode') : path.join(home, '.config', 'opencode');
+  const targets = [path.join(base, '.claude', 'skills', 'speed-read')];
+  if (has('agents')) targets.push(path.join(base, '.agents', 'skills', 'speed-read'));
+  const ocPlugin = path.join(ocDir, 'plugins', 'ai-absorber.js');
+  const wantOc = !has('no-opencode') && (proj || fs.existsSync(ocDir));
+  if (cmd === 'install') {
+    for (const t of targets) { fs.mkdirSync(t, { recursive: true }); fs.cpSync(skillSrc, t, { recursive: true }); console.log('Skill installed: ' + t); }
+    if (wantOc) {
+      fs.mkdirSync(path.dirname(ocPlugin), { recursive: true });
+      fs.copyFileSync(path.join(ROOT, 'integrations', 'opencode', 'ai-absorber.js'), ocPlugin);
+      console.log('OpenCode plugin installed: ' + ocPlugin);
+    } else if (!has('no-opencode')) console.log('OpenCode not found (' + ocDir + '); skipped its plugin. Use --project inside a project, or install OpenCode first.');
+    console.log('\nRestart Claude Code / OpenCode to pick up the skill. Start the reader with: npx -y github:iDevelopForU/AI-absorber');
+  } else {
+    for (const t of [...targets, ocPlugin]) if (fs.existsSync(t)) { fs.rmSync(t, { recursive: true, force: true }); console.log('Removed: ' + t); }
+  }
   process.exit(0);
 }
 

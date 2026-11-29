@@ -1,6 +1,6 @@
 {
   "name": "ai-absorber",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Open-source RSVP speed reader for AI output: Claude Code, Claude Desktop, OpenCode, emails, PDFs and books.",
   "license": "MIT",
   "type": "module",
@@ -15,7 +15,8 @@
     "bridge",
     "integrations",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "plugin"
   ],
   "engines": {
     "node": ">=18"

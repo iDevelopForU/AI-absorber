@@ -187,3 +187,15 @@ The reader plays **units** built from the parsed words (`beta/js/absorb.js`). Th
 **Word lists** load at start-up. If they arrive after a document is open, units are rebuilt and the reader re-finds the same word, so the position never jumps. While streaming, a phrase that could still grow is held until the next word arrives, or until the message ends. Earlier units never change, so the reader's position stays valid.
 
 **Tested (synthetic text):** phrase grouping in English and Russian; total time preserved within 2% with adaptive timing, and about 5% saved by Basic importance on a filler-heavy sample; AI scores and summary through a mock endpoint; bookmarks with phrases; live-feed message ends; no clipped phrases at 360/390 px.
+
+## 12. The speed-read skill on every surface
+
+There is one skill file, `plugin/skills/speed-read/SKILL.md`, in the open Agent Skills format (`name` and `description` frontmatter, a kebab-case name matching its folder). It covers writing for RSVP, then delivery through `speed_read` (MCP App), the bridge (`/feed`, `ai-absorber send`), or the web app.
+
+| Surface | How it's distributed |
+|---|---|
+| Claude Code | Plugin `plugin/` (`.claude-plugin/plugin.json`, icon, default `skills/` scan), listed by the repo-root marketplace `.claude-plugin/marketplace.json` (`source: ./plugin`). `claude plugin validate` passes for both. |
+| OpenCode | Discovers `~/.claude/skills/*/SKILL.md`, `~/.agents/skills/*/SKILL.md` and its own `.opencode/skills/` and `~/.config/opencode/skills/`. `ai-absorber install` copies the skill to `~/.claude/skills/speed-read` (read by Claude Code and OpenCode alike). With `--agents` it also copies to `~/.agents/skills`, and with `--project` it uses the current project instead of the home folder. It also installs the OpenCode event plugin when OpenCode is present. `uninstall` removes exactly those paths. |
+| Claude Desktop / claude.ai | `release/speed-read-skill.zip` (folder `speed-read/` containing `SKILL.md`), uploaded in Settings. |
+
+**Not tested against the real apps:** OpenCode's discovery of the installed skill, and the zip upload in Claude's settings. The paths and formats follow the published docs, and install and uninstall were tested on disk.

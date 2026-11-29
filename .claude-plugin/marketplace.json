@@ -1,0 +1,12 @@
+{
+  "name": "ai-absorber",
+  "owner": { "name": "iDevelopForU", "url": "https://github.com/iDevelopForU" },
+  "metadata": { "description": "AI Absorber: speed-read AI output." },
+  "plugins": [
+    {
+      "name": "ai-absorber",
+      "source": "./plugin",
+      "description": "Speed-read AI answers with the AI Absorber reader (skill: speed-read)."
+    }
+  ]
+}

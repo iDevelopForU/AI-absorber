@@ -109,6 +109,24 @@ It opens the reader at **http://127.0.0.1:7717** with a green **Live** badge. Cl
 
 If PowerShell says *running scripts is disabled*, type `npx.cmd` instead of `npx`.
 
+## The speed-read skill (Claude Code, OpenCode, Claude Desktop and more)
+
+The **speed-read** skill teaches your AI assistant to write answers that read well in AI Absorber and to send them to the reader:
+- It writes short, plain sentences, with code, tables and images in blocks.
+- It delivers through the `speed_read` tool in Claude Desktop, the bridge for Claude Code and OpenCode, or the web app.
+
+Ask *"speed-read this"* or *"absorb this"*. The same skill file (`plugin/skills/speed-read/SKILL.md`) follows the open Agent Skills format, so one file serves every surface:
+
+| Surface | Install |
+|---|---|
+| **Claude Code**, as a plugin | `/plugin install ai-absorber --marketplace iDevelopForU/AI-absorber` (Claude Code 2.1.275+). On older versions: `/plugin marketplace add iDevelopForU/AI-absorber`, then `/plugin install ai-absorber@ai-absorber`. The skill appears as `ai-absorber:speed-read`. |
+| **Claude Code + OpenCode**, in one go | `npx -y github:iDevelopForU/AI-absorber install`. This copies the skill to `~/.claude/skills/speed-read` (OpenCode reads this folder too). If OpenCode is installed, it also adds the OpenCode plugin that streams replies to the reader. |
+| **One project only** | Run `npx -y github:iDevelopForU/AI-absorber install --project` inside the project. It installs to `.claude/skills/` and `.opencode/plugins/`, which you can commit for your team. |
+| **Other agents** (Agent Skills format) | Add `--agents` to also install to `~/.agents/skills/speed-read`. |
+| **Claude Desktop / claude.ai** | Download **[speed-read-skill.zip](https://github.com/iDevelopForU/AI-absorber/raw/main/release/speed-read-skill.zip)** and upload it in Claude's settings under Skills. It works best together with the [Claude Desktop extension](#2-claude-desktop-extension). |
+
+To remove: `npx -y github:iDevelopForU/AI-absorber uninstall` (add `--agents` or `--project` if you used them). Use either the Claude Code plugin or the `install` command for Claude Code, not both, or the skill shows up twice.
+
 ## Reading speed
 
 The default is **450 words per minute**. Studies found reading at up to about that speed in this style is understood about as well as normal reading. Change it any time:
@@ -178,6 +196,8 @@ Bridge API: `POST /feed` with `{"title","text"}`, or stream with `{"id","delta"}
 index.html, css/, js/   the web app (no build step); js/pdf.js = PDF + OCR, js/library.js = Library
 bridge/                 local bridge (Node, no dependencies)
 integrations/           OpenCode plugin, Claude Code hook config
+plugin/                 Claude Code plugin + the speed-read skill (Agent Skills format)
+.claude-plugin/         plugin marketplace (marketplace.json)
 mcp/                    Claude Desktop extension (npm run build, npm run pack)
 docs/DESIGN.md          how it works and why
 ```

@@ -15,7 +15,7 @@
   var DEF = { provider: 'anthropic', base: BASES.anthropic, model: 'claude-sonnet-5-5', key: '', remember: false,
     shape: true, blockMode: 'hold', rewind: true, wpm: 450, size: 'm',
     bridge: 'http://127.0.0.1:7717', bridgeOn: false, autoplayFeed: true, ocr: 'auto',
-    chunks: true, flow: false, flowDim: 50, flowChange: 'fade', flowBlur: false, adaptive: true, importance: 'basic', aiSummary: true, gaze: false, gazeShow: false, gazeBack: 3 };
+    chunks: true, flow: false, flowDim: 75, flowChange: 'fade', flowBlur: false, adaptive: true, importance: 'basic', aiSummary: true, gaze: false, gazeShow: false, gazeBack: 3 };
   var S = Object.assign({}, DEF, store.get(KEY + 'settings', {}));
   // v0.3 raised the default speed from 350 to 450 wpm; move people who never changed it.
   if (!S.v3) { if (S.wpm === 350) S.wpm = 450; S.v3 = true; }
@@ -108,6 +108,7 @@
     A.fitWord(wordEl, anchor);
   }
   var anchor = A.ANCHOR.en;
+  if (S.flowDimV !== 2) { S.flowDim = 75; S.flowDimV = 2; }   // stronger dimming became the default
   var flow = new A.Flow(stage);
   function flowOptions() {
     flow.setOptions({ dim: S.flowDim / 100, change: S.flowChange, blur: S.flowBlur });

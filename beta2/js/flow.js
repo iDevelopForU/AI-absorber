@@ -134,9 +134,11 @@
       this.curRow.style.transition = 'none';
       // Where each word sits in its row (for dimming by distance from the focus point).
       Array.prototype.forEach.call(this.rows.querySelectorAll('.frow > span'), function (sp) { sp._cx = sp.offsetLeft + sp.offsetWidth / 2; });
-      var blur = this.opt.blur;
+      // Strong dimming also softens the other lines, so they're shapes rather than words.
+      var bl = Math.max(0, (this.opt.dim - 0.35) * 4) + (this.opt.blur ? 1 : 0);
       Array.prototype.forEach.call(this.rows.children, function (r) {
-        r.style.filter = blur && !r.classList.contains('cur') ? 'blur(' + (0.5 + 0.35 * Math.abs(+r.dataset.k || 0)).toFixed(2) + 'px)' : '';
+        var px = bl * (0.8 + 0.25 * Math.abs(+r.dataset.k || 0));
+        r.style.filter = px > 0.05 && !r.classList.contains('cur') ? 'blur(' + px.toFixed(2) + 'px)' : '';
       });
     } else {
       this.curRow.style.transition = 'transform ' + Math.round(slide) + 'ms ease-out';
@@ -165,15 +167,16 @@
    */
   F.dimAll = function (g, shift, wi) {
     var d = Math.max(0, Math.min(1, this.opt.dim)), half = Math.max(120, g.w / 2);
+    var reach = 0.65 - 0.5 * d;            // how far from the focus point text stays visible
     Array.prototype.forEach.call(this.rows.children, function (row) {
       var k = +row.dataset.k || 0, cur = k === 0, x0 = g.colLeft + (cur ? shift : 0);
       Array.prototype.forEach.call(row.children, function (sp) {
         if (sp.className === 'on') { sp.style.opacity = ''; return; }
-        var i = +sp.dataset.i, dx = Math.min(1.4, Math.abs(x0 + (sp._cx || 0) - g.focusX) / half), a;
-        if (cur) a = (0.82 - 0.4 * d) - (0.2 + 0.2 * d) * dx;
-        else a = ((0.55 - 0.38 * d) - 0.07 * (Math.abs(k) - 1)) * (1 - (0.25 + 0.45 * d) * Math.min(1, dx));
-        if (i < wi) a *= 1 - 0.35 * d;   // already read
-        sp.style.opacity = Math.max(0.08, Math.min(0.95, a)).toFixed(2);
+        var i = +sp.dataset.i, dx = Math.min(1.5, Math.abs(x0 + (sp._cx || 0) - g.focusX) / half), a;
+        if (cur) a = (0.8 - 0.95 * d) * Math.exp(-dx / reach);
+        else a = (0.45 - 0.53 * d) * Math.exp(-dx / (reach * 1.3)) * Math.pow(0.8, Math.abs(k) - 1);
+        if (i < wi) a *= 1 - 0.4 * d;     // already read
+        sp.style.opacity = Math.max(0.03, Math.min(0.95, a)).toFixed(3);
       });
     });
   };

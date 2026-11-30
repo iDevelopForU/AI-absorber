@@ -179,6 +179,11 @@
       units.push({ t: 'w', w: text, h: it.h, p: it.p, s: it.s, o: it.o, n: it.n, i0: i, i1: j, m: m, imp: imp });
       i = j + 1;
     }
+    // Keep the average at the speed you set: pauses at commas, full stops and new
+    // paragraphs, and longer looks at rare words, are paid for by quicker common words.
+    var total = 0, count = 0;
+    units.forEach(function (u) { if (u.t === 'w') { total += u.m; count += u.i1 - u.i0 + 1; } });
+    if (total > 0) { var k = count / total; units.forEach(function (u) { if (u.t === 'w') u.m *= k; }); }
     return units;
   };
 

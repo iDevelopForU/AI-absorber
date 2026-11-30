@@ -146,7 +146,12 @@
       this.playing = false; this.atBlock = true; this.emit();
       return;
     }
-    this.timer = setTimeout(function () { self.i++; self.tick(); }, this.delay(it, this.items[this.i - 1]));
+    // Timed against the clock, so the time spent drawing each word doesn't slow reading down.
+    var now = performance.now();
+    if (!this.chained || this.due == null || Math.abs(now - this.due) > 250) this.due = now;
+    this.chained = false;
+    this.due += this.delay(it, this.items[this.i - 1]);
+    this.timer = setTimeout(function () { self.i++; self.chained = true; self.tick(); }, Math.max(0, this.due - performance.now()));
   };
 
   R.play = function () {

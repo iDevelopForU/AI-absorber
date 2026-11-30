@@ -833,6 +833,11 @@
   $('slower').addEventListener('click', function () { setWpm(S.wpm - 25); });
   $('faster').addEventListener('click', function () { setWpm(S.wpm + 25); });
   scrub.addEventListener('input', function () { reader.seek(+scrub.value); });
+  /* Touching, clicking or scrolling the full text pauses reading. */
+  function ctxTouched() { if (reader.playing || reader.waiting) reader.pause(); }
+  ['pointerdown', 'wheel', 'keydown'].forEach(function (ev) { ctx.addEventListener(ev, ctxTouched, { passive: true }); });
+  ctx.addEventListener('touchstart', ctxTouched, { passive: true });
+  // Only real input counts: the pane also scrolls by itself to follow the reader.
   ctx.addEventListener('click', function (e) {
     var t = e.target.closest('[data-i]');
     if (t) reader.seek(A.unitOf(units, +t.dataset.i));

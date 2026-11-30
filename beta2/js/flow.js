@@ -51,6 +51,7 @@
     var w = this.stage.clientWidth;
     var g = { font: font, lh: Math.round(size * 1.55), line: Math.max(160, Math.min(w * 0.86, size * 30)), w: w, h: this.stage.clientHeight };
     g.focusX = w / 2;
+    g.band = size * 4.5; g.soft = size * 1.2;   // the lighter window around the focus word
     g.colLeft = Math.round(g.focusX - g.line / 2);
     return g;
   };
@@ -133,7 +134,7 @@
       }
       this.curRow.style.transition = 'none';
       // Where each word sits in its row (for dimming by distance from the focus point).
-      Array.prototype.forEach.call(this.rows.querySelectorAll('.frow > span'), function (sp) { sp._cx = sp.offsetLeft + sp.offsetWidth / 2; });
+      Array.prototype.forEach.call(this.rows.querySelectorAll('.frow > span'), function (sp) { sp._cx = sp.offsetLeft + sp.offsetWidth / 2; sp._l = sp.offsetLeft; sp._r = sp.offsetLeft + sp.offsetWidth; });
       // Strong dimming also softens the other lines, so they're shapes rather than words.
       var bl = Math.max(0, (this.opt.dim - 0.35) * 4) + (this.opt.blur ? 1 : 0);
       Array.prototype.forEach.call(this.rows.children, function (r) {
@@ -174,7 +175,14 @@
       Array.prototype.forEach.call(row.children, function (sp) {
         if (sp.className === 'on') { sp.style.opacity = ''; return; }
         var i = +sp.dataset.i, dx = Math.min(1.5, Math.abs(x0 + (sp._cx || 0) - g.focusX) / half), a;
-        if (cur) a = (0.8 - 0.95 * d) * Math.exp(-dx / reach);
+        if (cur) {
+          a = (0.8 - 0.95 * d) * Math.exp(-dx / reach);
+          // A fixed-width window either side of the focus point stays a little lighter,
+          // however many words fall inside it.
+          var gap = Math.max(0, x0 + (sp._l || 0) - g.focusX, g.focusX - (x0 + (sp._r || 0)));
+          var inBand = gap <= g.band ? 1 : Math.max(0, 1 - (gap - g.band) / g.soft);
+          a = Math.max(a, (0.34 - 0.18 * d) * inBand);
+        }
         else a = (0.45 - 0.53 * d) * Math.exp(-dx / (reach * 1.3)) * Math.pow(0.8, Math.abs(k) - 1);
         if (i < wi) a *= 1 - 0.4 * d;     // already read
         sp.style.opacity = Math.max(0.03, Math.min(0.95, a)).toFixed(3);

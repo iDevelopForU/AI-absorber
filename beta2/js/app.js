@@ -15,7 +15,7 @@
   var DEF = { provider: 'anthropic', base: BASES.anthropic, model: 'claude-sonnet-5-5', key: '', remember: false,
     shape: true, blockMode: 'hold', rewind: true, wpm: 450, size: 'm',
     bridge: 'http://127.0.0.1:7717', bridgeOn: false, autoplayFeed: true, ocr: 'auto',
-    chunks: true, flow: false, flowDim: 75, flowChange: 'fade', flowBlur: false, adaptive: true, importance: 'basic', aiSummary: true, gaze: false, gazeShow: false, gazeBack: 3 };
+    chunks: true, flow: false, flowDim: 75, flowChange: 'fade', flowBlur: false, adaptive: true, importance: 'basic', aiSummary: true, gaze: false, gazeShow: false, gazeBack: 3, study: false, studySpeed: true };
   var S = Object.assign({}, DEF, store.get(KEY + 'settings', {}));
   // v0.3 raised the default speed from 350 to 450 wpm; move people who never changed it.
   if (!S.v3) { if (S.wpm === 350) S.wpm = 450; S.v3 = true; }
@@ -159,6 +159,7 @@
   function blockText(it) { return it.kind === 'image' ? (it.alt || '') : it.kind === 'code' ? it.text : it.rows.map(function (r) { return r.join('\t'); }).join('\n'); }
 
   function onShow(it, i) {
+    if (S.study && reader.playing) studyTick(it);
     summaryOpen = false;
     lastShown = it;
     if (!it) { flowOff(); $('headTag').hidden = true; stage.classList.remove('headmode'); $('titleCard').hidden = true; stage.classList.remove('titlemode'); blockEl.hidden = true; wordEl.hidden = false; stage.classList.remove('blockmode'); setWord(''); return; }
@@ -299,6 +300,7 @@
 
   function onState(r) {
     gazeState(r);
+    if (S.study && r.ended) studyEnd();
     document.body.classList.toggle('playing', r.playing || r.waiting);
     leftEl.classList.toggle('playing', r.playing || r.waiting);
     $('play').setAttribute('aria-label', r.playing || r.waiting ? 'Pause' : 'Play');
@@ -494,6 +496,136 @@
   }
   document.addEventListener('pointerdown', learnFromTap, true);
 
+  /* ---------- study mode: overview, check questions, recap, speed from answers ---------- */
+  var study = { secs: [], done: {}, data: {}, pending: {}, card: null };
+  function aiReady() { return !!S.model && !(S.provider === 'anthropic' && !S.key); }
+  function studySetup() {
+    study = { secs: [], done: {}, data: {}, pending: {}, card: null };
+    var words = docItems.filter(function (x) { return x.t === 'w'; }).length;
+    if (!S.study || doc.streaming || /^Welcome/.test(doc.title) || words < 400) return;
+    study.items = docItems;
+    study.secs = A.studySections(docItems);
+    var start = doc.start || 0;
+    study.secs.forEach(function (sec) { if (sec.i1 < start) study.done[sec.n] = true; });
+    if (start === 0) studyOverview();
+  }
+  function studyFetch(sec) {
+    if (study.data[sec.n] || study.pending[sec.n]) return study.pending[sec.n] || Promise.resolve(study.data[sec.n]);
+    var items = study.items, local = function () { return A.studyCheckLocal(items, sec); };
+    var p = aiReady()
+      ? A.studyCheckAI(llmCfg(), sec.title, A.studyText(items, sec)).catch(function () { return local(); })
+      : Promise.resolve(local());
+    study.pending[sec.n] = p.then(function (d) { study.data[sec.n] = d; delete study.pending[sec.n]; return d; });
+    return study.pending[sec.n];
+  }
+  /* Called for every word shown: fetch questions early, and stop at the end of each part. */
+  function studyTick(it) {
+    if (!study.secs.length || study.card || !it || it.t === undefined) return;
+    var wi = it.i0 != null ? it.i0 : reader.cur;
+    for (var n = 0; n < study.secs.length; n++) {
+      var sec = study.secs[n];
+      if (wi >= sec.i0 && wi <= sec.i1) { studyFetch(sec); if (sec.i1 - wi < 400 && study.secs[n + 1]) studyFetch(study.secs[n + 1]); }
+      if (!study.done[n] && sec.i1 < wi) {
+        study.done[n] = true;
+        // Only when you read to the end of a part, not when you jump past it.
+        if (reader.playing && wi - sec.i1 < 60) { reader.pause(); studyCheck(sec); }
+        return;
+      }
+    }
+  }
+  function studyEnd() {
+    var last = study.secs[study.secs.length - 1];
+    if (last && !study.done[last.n] && !study.card) { study.done[last.n] = true; studyCheck(last, true); }
+  }
+  function studyCardOpen(label, title) {
+    studyClose();
+    var c = document.createElement('div'); c.className = 'study'; c.setAttribute('role', 'dialog');
+    c.innerHTML = '<div class="studybox"><div class="studylabel"></div><h2 class="studytitle"></h2><div class="studybody"></div><div class="studybtns"></div></div>';
+    c.querySelector('.studylabel').textContent = label;
+    c.querySelector('.studytitle').textContent = title || '';
+    document.body.appendChild(c);
+    study.card = c;
+    return { body: c.querySelector('.studybody'), btns: c.querySelector('.studybtns') };
+  }
+  function studyClose() { if (study.card) { study.card.remove(); study.card = null; } }
+  function btn(parent, text, cls, fn) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = cls || ''; b.textContent = text;
+    b.addEventListener('click', fn); parent.appendChild(b); return b;
+  }
+  function list(parent, points, cls) {
+    var ul = document.createElement('ul'); ul.className = cls || 'studypoints';
+    points.forEach(function (p) { var li = document.createElement('li'); li.textContent = p; ul.appendChild(li); });
+    parent.appendChild(ul); return ul;
+  }
+  function studyOverview() {
+    reader.pause();
+    var ui = studyCardOpen('Before you start', doc.title);
+    var local = A.studyOverviewLocal(study.items, study.secs);
+    var note = document.createElement('p'); note.className = 'studynote';
+    note.textContent = (local.outline ? 'What’s in it:' : 'It opens with:') + ' ' + study.secs.length + ' part' + (study.secs.length > 1 ? 's' : '') + ', with a short check after each.';
+    ui.body.appendChild(note);
+    var ul = list(ui.body, local.points);
+    var go = btn(ui.btns, 'Start reading', 'mint', function () { studyClose(); reader.seek(reader.cur); reader.play(); });
+    btn(ui.btns, 'Skip the checks', '', function () { study.secs = []; studyClose(); reader.seek(reader.cur); reader.play(); });
+    setTimeout(function () { go.focus(); }, 50);
+    if (aiReady()) {
+      var outline = study.secs.map(function (sec) { return '## ' + sec.title + '\n' + A.studyText(study.items, sec, 600).slice(0, 2).join(' '); }).join('\n\n').slice(0, 12000);
+      ul.classList.add('loading');
+      A.studyOverviewAI(llmCfg(), outline).then(function (o) {
+        if (!study.card || !ul.isConnected) return;
+        var fresh = list(ui.body, o.points); ul.replaceWith(fresh); note.textContent = 'What to look out for:';
+      }).catch(function () { ul.classList.remove('loading'); });
+    }
+  }
+  function studyCheck(sec, atEnd) {
+    var ui = studyCardOpen('Check · part ' + (sec.n + 1) + ' of ' + study.secs.length, sec.title);
+    var wait = document.createElement('p'); wait.className = 'studynote'; wait.textContent = 'Preparing questions…';
+    ui.body.appendChild(wait);
+    var skip = btn(ui.btns, atEnd ? 'Done' : 'Skip', '', function () { studyClose(); if (!atEnd) { reader.seek(reader.cur); reader.play(); } });
+    var timer = setTimeout(function () { if (!study.data[sec.n]) { study.data[sec.n] = A.studyCheckLocal(study.items, sec); show(study.data[sec.n]); } }, 20000);
+    studyFetch(sec).then(function (d) { clearTimeout(timer); show(d); });
+    var shown = false;
+    function show(d) {
+      if (shown || !study.card || !wait.isConnected) return; shown = true;
+      wait.remove();
+      if (d.recap && d.recap.length) {
+        var h = document.createElement('p'); h.className = 'studynote'; h.textContent = 'Recap'; ui.body.appendChild(h);
+        list(ui.body, d.recap);
+      }
+      var qs = d.questions || [], right = 0, answered = 0;
+      if (!qs.length) { skip.textContent = atEnd ? 'Done' : 'Continue'; skip.className = 'mint'; skip.focus(); return; }
+      qs.forEach(function (q, qi) {
+        var box = document.createElement('div'); box.className = 'studyq';
+        var p = document.createElement('p'); p.className = 'q'; p.textContent = (qi + 1) + '. ' + q.q; box.appendChild(p);
+        var opts = document.createElement('div'); opts.className = 'opts'; box.appendChild(opts);
+        q.options.forEach(function (o, oi) {
+          btn(opts, o, 'opt', function () {
+            if (box.dataset.done) return; box.dataset.done = '1'; answered++;
+            var ok = oi === q.answer; if (ok) right++;
+            Array.prototype.forEach.call(opts.children, function (b, bi) { b.disabled = true; if (bi === q.answer) b.classList.add('right'); });
+            if (!ok) this.classList.add('wrong');
+            if (q.why) { var w = document.createElement('p'); w.className = 'why'; w.textContent = q.why; box.appendChild(w); }
+            if (answered === qs.length) finish();
+          });
+        });
+        ui.body.appendChild(box);
+      });
+      function finish() {
+        var before = S.wpm, after = S.studySpeed ? A.studySpeed(before, right, qs.length) : before;
+        if (after !== before) setWpm(after);
+        var r = document.createElement('p'); r.className = 'studyresult';
+        r.textContent = right + ' of ' + qs.length + ' right' + (after > before ? ' · speed up to ' + after + ' wpm' : after < before ? ' · speed down to ' + after + ' wpm' : '');
+        ui.body.appendChild(r);
+        ui.btns.textContent = '';
+        var c = btn(ui.btns, atEnd ? 'Done' : 'Continue', 'mint', function () { studyClose(); if (!atEnd) { reader.seek(reader.cur); reader.play(); } });
+        btn(ui.btns, 'Re-read this part', '', function () {
+          studyClose(); study.done[sec.n] = false; reader.seek(A.unitOf(units, sec.i0)); reader.play();
+        });
+        c.focus(); r.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  }
+
   /* ---------- documents ---------- */
   /* Bookmark: library documents save a text anchor of the current word. */
   var lastSaved = -1;
@@ -570,7 +702,8 @@
           { label: 'Start over', fn: function () { reader.seek(0); savePos(); } });
       }
     }
-    if (opt.autoplay) reader.play();
+    if (S.study) studySetup();
+    if (opt.autoplay && !study.card) reader.play();
   }
   /* Build the full-text pane a slice at a time, letting the page breathe between slices. */
   function renderContextAsync(items, my, onProg) {
@@ -1095,7 +1228,7 @@
     $('bridge').value = S.bridge; $('autoplayFeed').checked = S.autoplayFeed; $('ocr').value = S.ocr;
     $('chunks').value = S.flow ? 'flow' : S.chunks ? '1' : '0';
     $('flowDim').value = S.flowDim; $('flowChange').value = S.flowChange; $('flowBlur').checked = S.flowBlur; flowOptions(); $('adaptive').value = S.adaptive ? '1' : '0';
-    $('importance').value = S.importance; $('aiSummary').checked = S.aiSummary; $('gaze').checked = S.gaze; $('gazeBack').value = String(S.gazeBack); $('gazeShow').checked = S.gazeShow; calStatus();
+    $('importance').value = S.importance; $('aiSummary').checked = S.aiSummary; $('study').checked = S.study; $('studySpeed').checked = S.studySpeed; $('gaze').checked = S.gaze; $('gazeBack').value = String(S.gazeBack); $('gazeShow').checked = S.gazeShow; calStatus();
     stage.classList.remove('size-s', 'size-m', 'size-l'); stage.classList.add('size-' + S.size);
     $('wpmOut').textContent = S.wpm;
   }
@@ -1124,6 +1257,8 @@
   $('flowDim').addEventListener('input', function () { S.flowDim = +this.value; saveSettings(); flowOptions(); reader.show(); });
   $('flowChange').addEventListener('change', function () { S.flowChange = this.value; saveSettings(); flowOptions(); });
   $('flowBlur').addEventListener('change', function () { S.flowBlur = this.checked; saveSettings(); flowOptions(); reader.show(); });
+  $('study').addEventListener('change', function () { S.study = this.checked; saveSettings(); if (S.study) { closeSheets(); studySetup(); } else { studyClose(); study.secs = []; } });
+  $('studySpeed').addEventListener('change', function () { S.studySpeed = this.checked; saveSettings(); });
   $('gazeBack').addEventListener('change', function () { S.gazeBack = +this.value; saveSettings(); });
   $('gazeCal').addEventListener('click', calibrate);
   $('gazeForget').addEventListener('click', function () {

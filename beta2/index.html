@@ -156,6 +156,9 @@
       <option value="off">Off</option>
     </select>
   </label>
+  <label class="check"><input type="checkbox" id="study"> Study mode: an overview first, then a recap and quick questions after each part</label>
+  <label class="check"><input type="checkbox" id="studySpeed"> Adjust my speed from the answers (all right +25 wpm, fewer than half −25)</label>
+  <p class="sub">Uses your AI model when one is set up in Settings → Model; otherwise simpler fill-the-gap questions are made on this device.</p>
   <label class="check"><input type="checkbox" id="aiSummary"> With AI pacing, start with a short summary of what's ahead</label>
   <p class="sub">Your average speed stays at the wpm you set; only how it's spread across words and sentences changes.</p>
   <label class="check"><input type="checkbox" id="gaze"> Pause when I look away (uses the camera)</label>
@@ -197,6 +200,7 @@
 <script src="js/gaze.js"></script>
 <script src="js/flow.js"></script>
 <script src="js/web.js"></script>
+<script src="js/study.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -231,3 +231,24 @@ body.pip .flowrows{font-size:clamp(16px,4vw,24px)}
 .frow.head{color:#ffd166}
 .frow.head .on{color:#ffd166}
 .rangerow{display:flex;align-items:center;gap:10px;margin-top:6px}.rangerow input{flex:1}.rangerow small{opacity:.6}
+/* Study mode card */
+.study{position:fixed;inset:0;z-index:58;background:rgba(5,5,5,.78);display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(3px)}
+.studybox{background:#121212;color:#eee;border:1px solid #2a2a2a;border-radius:16px;max-width:560px;width:100%;max-height:calc(100vh - 32px);overflow:auto;padding:20px 20px 16px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.studylabel{font:600 11px/1 Inter,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#ffd166}
+.studytitle{font:700 20px/1.25 "Space Grotesk",Inter,sans-serif;margin:8px 0 10px}
+.studynote{margin:12px 0 4px;font-size:13px;opacity:.65}
+.studypoints{margin:4px 0 8px;padding-left:20px;line-height:1.45}
+.studypoints li{margin:4px 0}
+.studypoints.loading{opacity:.55}
+.studyq{margin:14px 0 4px;padding-top:12px;border-top:1px solid #262626}
+.studyq .q{margin:0 0 8px;line-height:1.4;font-weight:600}
+.studyq .opts{display:grid;gap:6px}
+.studyq .opt{text-align:left;background:#1b1b1b;border:1px solid #2e2e2e;color:#ddd;border-radius:10px;padding:9px 12px;font-size:14px}
+.studyq .opt:disabled{opacity:.75}
+.studyq .opt.right{border-color:var(--mint);color:#fff;background:rgba(34,227,107,.12);opacity:1}
+.studyq .opt.wrong{border-color:#ff6b6b;background:rgba(255,107,107,.12);opacity:1}
+.studyq .why{margin:6px 0 0;font-size:13px;opacity:.7}
+.studyresult{margin:14px 0 2px;font-weight:600;color:#ffd166}
+.studybtns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.studybtns button:not(.mint){background:transparent;color:#ccc;border:1px solid #3a3a3a}
+.studyq .opt{justify-content:flex-start;text-align:left}

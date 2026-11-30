@@ -57,6 +57,13 @@
     return LOADING[lang];
   };
 
+  /* Rank of a word in the loaded lists (0 = most common); 30000 if not there or not loaded. */
+  A.freqRank = function (w) {
+    var best = 30000;
+    Object.keys(FREQ).forEach(function (l) { var r = FREQ[l].get(w); if (r != null && r < best) best = r; });
+    return best;
+  };
+
   function core(w) { return w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''); }
 
   /* Frequency factor for one word (before normalisation). */

@@ -222,3 +222,12 @@ body.pip .flowrows{font-size:clamp(16px,4vw,24px)}
 .urlrow{display:flex;gap:8px;margin-top:6px}
 .urlrow input{flex:1;min-width:0}
 .livepill.held{cursor:pointer;background:#ffb020;color:#0b0b0b;animation:gazepulse 1.6s ease-in-out infinite}
+/* Headings: read word by word like the rest, in gold, with a "New chapter" tag */
+.word.head{color:#ffd166}
+.word.head .p,.word.head [class*=pivot]{color:var(--mint)}
+.headtag{position:absolute;left:50%;top:16%;transform:translateX(-50%);font:600 11px/1 Inter,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#ffd166;display:flex;align-items:center;gap:8px;white-space:nowrap;z-index:2;animation:titlein .3s ease-out}
+.headtag::before,.headtag::after{content:"";width:22px;height:2px;border-radius:1px;background:#ffd166;opacity:.7}
+.headtag[hidden]{display:none}
+.frow.head{color:color-mix(in srgb,#ffd166 45%,transparent)}
+.frow.head.cur{color:color-mix(in srgb,#ffd166 80%,transparent)}
+.frow.head .on{color:#ffd166}

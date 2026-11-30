@@ -156,8 +156,13 @@
   function onShow(it, i) {
     summaryOpen = false;
     lastShown = it;
-    if (!it) { flowOff(); $('titleCard').hidden = true; stage.classList.remove('titlemode'); blockEl.hidden = true; wordEl.hidden = false; stage.classList.remove('blockmode'); setWord(''); return; }
+    if (!it) { flowOff(); $('headTag').hidden = true; stage.classList.remove('headmode'); $('titleCard').hidden = true; stage.classList.remove('titlemode'); blockEl.hidden = true; wordEl.hidden = false; stage.classList.remove('blockmode'); setWord(''); return; }
     if (!(it && it.t === 'w' && S.flow && !it.title)) flowOff();
+    // Headings read like the rest, in their own colour, with a small "New chapter" tag.
+    var tag = $('headTag'), isHead = !!(it && it.t === 'w' && it.h);
+    tag.hidden = !isHead;
+    if (isHead) tag.textContent = it.h <= 1 ? 'New chapter' : it.h === 2 ? 'New section' : 'New topic';
+    stage.classList.toggle('headmode', isHead);
     var tc = $('titleCard');
     tc.hidden = !(it.t === 'w' && it.title);
     stage.classList.toggle('titlemode', !tc.hidden);
@@ -234,7 +239,7 @@
     // On the stage, before reading starts.
     if (reader.playing) return;
     summaryOpen = true;
-    $('titleCard').hidden = true; stage.classList.remove('titlemode'); flowOff();
+    $('titleCard').hidden = true; stage.classList.remove('titlemode'); flowOff(); $('headTag').hidden = true;
     wordEl.hidden = true; blockEl.hidden = false; stage.classList.add('blockmode');
     blockKind.textContent = 'What\u2019s ahead · AI summary';
     blockBody.replaceChildren(ul.cloneNode(true));

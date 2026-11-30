@@ -5,7 +5,7 @@
  * When a line ends, the next line rises into its place. Lines above and below stay visible.
  */
 (function (A) {
-  var ABOVE = 2, BELOW = 3;
+  var ABOVE = 2, BELOW = 3, BIG = 1.3;
 
   A.Flow = function (stage) {
     this.stage = stage;
@@ -88,8 +88,12 @@
   F.row = function (r, k, cur, g) {
     var d = document.createElement('div');
     d.className = 'frow' + (r.gap ? ' gap' : '') + (r.head ? ' head' : '') + (k === cur ? ' cur' : '');
-    d.style.top = Math.round(g.h / 2 + (k - cur) * g.lh - g.lh / 2) + 'px';
-    d.style.height = g.lh + 'px'; d.style.lineHeight = g.lh + 'px';
+    // The line you're reading is 30% larger; the lines around it make room for it.
+    var rel = k - cur, big = rel === 0, h = big ? Math.round(g.lh * BIG) : g.lh;
+    var extra = big ? 0 : (rel > 0 ? 1 : -1) * g.lh * (BIG - 1) / 2;
+    d.style.top = Math.round(g.h / 2 + rel * g.lh + extra - h / 2) + 'px';
+    d.style.height = h + 'px'; d.style.lineHeight = h + 'px';
+    if (big) d.style.fontSize = BIG + 'em';
     d.style.left = g.colLeft + 'px';
     d.dataset.k = k - cur;
     if (r.gap) return d;
@@ -109,7 +113,7 @@
     this.el.hidden = false;
     var g = this.geometry();
     if (g.w !== this.lastW) { this.cache = {}; this.lastW = g.w; this.lineKey = null; }
-    this.stage.style.setProperty('--flh', g.lh + 'px');
+    this.stage.style.setProperty('--flh', Math.round(g.lh * BIG) + 'px');
     var win = this.window(wi, g);
     var slide = Math.max(60, Math.min(160, (ms || 200) * 0.45));
     if (win.key !== this.lineKey) {

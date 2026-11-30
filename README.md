@@ -28,6 +28,8 @@ Beta has an orange **Beta** badge and Beta 2 a violet **Beta 2** badge. Each has
 
 **In Beta 2** (everything in Beta, plus): Settings → *Absorb faster* → *Moving text*. Your eyes stay on one focus point while the page sits around it as normal lines; the line you're reading slides left word by word, and when it ends the next line rises into its place.
 
+**Read a web page** (Beta 2): Paste → paste a link → *Read page* (or paste the link in the text box, or open `…/beta2/?read=<link>`). You get just the article: title, headings, paragraphs, images, code and tables, without menus, ads, comments or footers. When the bridge is running it fetches the page and [Mozilla Readability](https://github.com/mozilla/readability) extracts the article in your browser; otherwise [Jina Reader](https://jina.ai/reader) (r.jina.ai) does it, which means Jina sees the link. Pages are saved in the Library by link, so pasting the same link again resumes where you stopped. Paywalled or login-only pages may not work; copy the text and paste it instead.
+
 **In Beta now** (Settings → *Absorb faster*):
 
 - **Short phrases**: up to 2 words at a time (about 13 characters), split at punctuation. Long or rare words always appear on their own. Small words like "the" or "в" go with the word they belong to, numbers like "40 000" stay whole, and the green focus letter always lands on a letter.

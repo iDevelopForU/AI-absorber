@@ -218,3 +218,6 @@ html,body{overflow-x:hidden}
 .stage.flowmode::before{top:calc(50% - var(--flh,36px)/2 - 5px)}.stage.flowmode::after{bottom:calc(50% - var(--flh,36px)/2 - 5px)}
 .stage.flowmode .hint{z-index:2}
 body.pip .flowrows{font-size:clamp(16px,4vw,24px)}
+/* Read a web page */
+.urlrow{display:flex;gap:8px;margin-top:6px}
+.urlrow input{flex:1;min-width:0}

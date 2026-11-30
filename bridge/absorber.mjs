@@ -17,9 +17,11 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import dns from 'node:dns/promises';
+import net from 'node:net';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const VERSION = '0.6.0';
+const VERSION = '0.7.0';
 
 /* ---------------- CLI ---------------- */
 const argv = process.argv.slice(2);
@@ -52,6 +54,8 @@ Options:
   --no-open                don't open the browser
   --no-claude              don't watch Claude Code transcripts
   --subagents              also show Claude Code subagent output
+  --fetch-private          let "Read a web page" open addresses on your own network
+                           (off by default; also AI_ABSORBER_FETCH_PRIVATE=1)
   --claude-dir DIR         Claude config dir (default CLAUDE_CONFIG_DIR or ~/.claude)
   --opencode URL           attach to an OpenCode server, e.g. http://127.0.0.1:4096
   --opencode-password PW   OpenCode server password (or OPENCODE_SERVER_PASSWORD)
@@ -293,6 +297,55 @@ async function attachOpenCode(url) {
   }
 }
 
+
+/* ---------------- Read a web page (for the app's "Read a web page") ---------------- */
+// Only public addresses: the bridge shouldn't become a way into your home network.
+const FETCH_PRIVATE = !!flag('fetch-private') || process.env.AI_ABSORBER_FETCH_PRIVATE === '1';
+function privateIp(ip) {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  const v = ip.toLowerCase();
+  if (v.startsWith('::ffff:')) return privateIp(v.slice(7));
+  return v === '::1' || v === '::' || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('fe80');
+}
+async function publicUrl(u) {
+  if (!/^https?:$/.test(u.protocol)) throw new Error('only http and https links');
+  if (FETCH_PRIVATE) return;
+  const host = u.hostname.replace(/^\[|\]$/g, '');
+  const addrs = net.isIP(host) ? [host] : (await dns.lookup(host, { all: true })).map((x) => x.address);
+  if (!addrs.length || addrs.some(privateIp)) throw new Error('that address is on a private network');
+}
+function charsetOf(type, bytes) {
+  let m = /charset=["']?([\w-]+)/i.exec(type || '');
+  if (!m) m = /<meta[^>]+charset=["']?\s*([\w-]+)/i.exec(bytes.subarray(0, 4096).toString('latin1'));
+  const cs = (m ? m[1] : 'utf-8').toLowerCase();
+  try { new TextDecoder(cs); return cs; } catch { return 'utf-8'; }
+}
+const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
+async function fetchPage(raw) {
+  let u = new URL(raw);
+  for (let hop = 0; hop < 6; hop++) {
+    await publicUrl(u);
+    const r = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(20000), headers: {
+      'user-agent': UA, accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', 'accept-language': 'en,ru;q=0.8,*;q=0.5' } });
+    if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { u = new URL(r.headers.get('location'), u); continue; }
+    const type = r.headers.get('content-type') || '';
+    const reader = r.body ? r.body.getReader() : null, parts = []; let n = 0;
+    while (reader) {
+      const { done: end, value } = await reader.read();
+      if (end) break;
+      n += value.length; if (n > 10 * 1024 * 1024) { reader.cancel(); throw new Error('page is larger than 10 MB'); }
+      parts.push(value);
+    }
+    const bytes = Buffer.concat(parts);
+    return { url: u.href, status: r.status, type, html: new TextDecoder(charsetOf(type, bytes)).decode(bytes) };
+  }
+  throw new Error('too many redirects');
+}
+
 /* ---------------- HTTP ---------------- */
 const ALLOWED = new Set(['https://idevelopforu.github.io', `http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`]);
 const extra = flag('allow-origin'); if (typeof extra === 'string') ALLOWED.add(extra.replace(/\/+$/, ''));
@@ -322,6 +375,20 @@ const server = http.createServer(async (req, res) => {
   cors(req, res);
   const url = new URL(req.url, BASE);
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+
+  if (req.method === 'GET' && url.pathname === '/fetch') {
+    // Only for the AI Absorber app: other sites can't use the bridge to fetch pages.
+    const o = req.headers.origin;
+    if (o ? !ALLOWED.has(o) : req.headers['sec-fetch-site'] === 'cross-site') return json(res, 403, { error: 'not allowed' });
+    const target = url.searchParams.get('url') || '';
+    try {
+      const page = await fetchPage(target);
+      log(`Fetched ${page.url} (${page.status}, ${Math.round(page.html.length / 1024)} KB)`);
+      return json(res, 200, page);
+    } catch (e) {
+      return json(res, 502, { error: e.name === 'TimeoutError' ? 'the site took too long to answer' : (e.cause && e.cause.code) || e.message });
+    }
+  }
 
   if (req.method === 'GET' && url.pathname === '/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });

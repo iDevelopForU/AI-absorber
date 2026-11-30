@@ -47,7 +47,7 @@
       return safe(tx('readonly', function (s) { return s.getAll(); }), []).then(function (all) {
         return (all || []).map(function (r) {
           return { id: r.id, title: r.title, kind: r.kind, size: r.size, pos: r.pos, pageCount: r.pageCount,
-            opened: r.opened, added: r.added, done: r.done, words: r.words, hasFile: !!r.file, ocrPages: r.ocrPages };
+            opened: r.opened, added: r.added, done: r.done, words: r.words, hasFile: !!r.file, ocrPages: r.ocrPages, site: r.site, url: r.url };
         }).sort(function (a, b) { return (b.opened || 0) - (a.opened || 0); });
       });
     },

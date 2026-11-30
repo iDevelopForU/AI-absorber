@@ -81,6 +81,10 @@
 <section class="sheet" id="sheet-paste" hidden aria-label="Paste text">
   <div class="sheethead"><h2>Paste anything</h2><button type="button" class="close" data-close aria-label="Close">×</button></div>
   <p class="sub">Emails, Teams chats, web pages, articles. Copied tables and code stay whole.</p>
+  <label class="field">Read a web page
+    <span class="row urlrow"><input type="url" id="pasteUrl" placeholder="Paste a link: https://…" inputmode="url" autocomplete="off" spellcheck="false"><button type="button" id="readUrl" class="mint">Read page</button></span>
+  </label>
+  <p class="sub">Just the article: menus, ads, comments and footers are left out. Uses your local bridge when it's running, otherwise Jina Reader (r.jina.ai), which sees the link.</p>
   <textarea id="pasteText" rows="9" placeholder="Paste here…"></textarea>
   <label class="check"><input type="checkbox" id="trimPaste"> Drop quoted replies and signatures</label>
   <div class="row"><button type="button" id="readPaste" class="mint wide">Read it</button></div>
@@ -179,6 +183,7 @@
 <script src="js/absorb.js"></script>
 <script src="js/gaze.js"></script>
 <script src="js/flow.js"></script>
+<script src="js/web.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

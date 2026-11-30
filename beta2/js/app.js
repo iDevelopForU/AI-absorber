@@ -690,9 +690,51 @@
     var ta = e.target;
     ta.setRangeText(md, ta.selectionStart, ta.selectionEnd, 'end');
   });
+  /* ---------- read a web page ---------- */
+  function urlId(url) {
+    var data = new TextEncoder().encode(url);
+    return crypto.subtle.digest('SHA-256', data).then(function (h) {
+      return 'url:' + Array.prototype.map.call(new Uint8Array(h), function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    });
+  }
+  function openUrl(raw, refresh) {
+    var url = A.normalizeUrl(raw);
+    if (!url) { notice('That doesn’t look like a web address.', 5000); return; }
+    closeSheets(); savePos();
+    progress('Opening ' + url.replace(/^https?:\/\//, '').slice(0, 60) + '…');
+    var id;
+    urlId(url).then(function (x) { id = x; return A.lib.get(id); }).then(function (old) {
+      if (old && old.md && !refresh) {
+        // Same link as before: the saved copy, with your bookmark.
+        progressDone(); loadDoc(old.title, old.md, { rec: old });
+        if (!(old.pos && !old.done)) notice('Saved copy from ' + new Date(old.added).toLocaleDateString() + '.', 6000,
+          { label: 'Fetch again', fn: function () { openUrl(url, true); } });
+        return;
+      }
+      return A.readWebPage(url, { bridge: S.bridge || DEF.bridge, onProgress: function (m) { progress(m); } }).then(function (a) {
+        var rec = {
+          id: id, title: a.title + (a.site && a.title.toLowerCase().indexOf(a.site.toLowerCase()) < 0 ? ' · ' + a.site : ''),
+          kind: 'web', url: url, site: a.site, md: a.md, ver: verFor('web'),
+          added: (old && old.added) || Date.now(), opened: Date.now(), pos: old && old.pos || null, done: false
+        };
+        progress('Saving to your library…');
+        return A.lib.put(rec).then(function () {
+          progressDone(); loadDoc(rec.title, rec.md, { rec: rec, autoplay: !(rec.pos && !rec.done) });
+          if (a.via === 'jina') notice('Read through Jina Reader. Start the bridge for pages Jina can’t reach.', 5000);
+        });
+      });
+    }).catch(function (e) {
+      progressDone();
+      notice('Couldn’t read that page: ' + (e && e.message || e) + '. You can open the page, copy the article text and paste it here instead.', 14000,
+        { label: 'Paste instead', fn: function () { openSheet('paste'); $('pasteText').focus(); } });
+    });
+  }
+  $('readUrl').addEventListener('click', function () { openUrl($('pasteUrl').value); });
+  $('pasteUrl').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); openUrl(this.value); } });
   $('readPaste').addEventListener('click', function () {
     var md = $('pasteText').value;
     if (!md.trim()) { notice('Paste something first.'); return; }
+    if (A.looksLikeUrl(md)) { openUrl(md); return; }   // a pasted link: read the page it points to
     if ($('trimPaste').checked) md = A.trimReplies(md);
     closeSheets();
     var first = md.trim().split('\n')[0].replace(/^#+\s*/, '').replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1') || 'Pasted text';
@@ -794,7 +836,7 @@
         var main = document.createElement('button'); main.type = 'button'; main.className = 'libmain';
         var t = document.createElement('span'); t.className = 'libtitle'; t.textContent = d.title;
         var meta = document.createElement('span'); meta.className = 'libmeta';
-        meta.textContent = [String(d.kind || '').toUpperCase(), d.pageCount ? d.pageCount + (d.pageCount === 1 ? ' page' : ' pages') : '', d.done ? 'Finished' : pct + '%', ago(d.opened), d.ocrPages ? 'OCR ' + d.ocrPages + ' p.' : ''].filter(Boolean).join(' · ');
+        meta.textContent = [d.kind === 'web' ? 'WEB' + (d.site ? ' · ' + d.site : '') : String(d.kind || '').toUpperCase(), d.pageCount ? d.pageCount + (d.pageCount === 1 ? ' page' : ' pages') : '', d.done ? 'Finished' : pct + '%', ago(d.opened), d.ocrPages ? 'OCR ' + d.ocrPages + ' p.' : ''].filter(Boolean).join(' · ');
         var bar = document.createElement('span'); bar.className = 'libbar'; var fill = document.createElement('i'); fill.style.width = pct + '%'; bar.appendChild(fill);
         main.append(t, meta, bar);
         main.addEventListener('click', function () { openFromLibrary(d.id); });
@@ -1083,7 +1125,11 @@
   if (S.adaptive) ['en', 'ru'].forEach(function (l) { A.loadFreq(l).then(function () { if (!freqReady[l]) { freqReady[l] = 1; if (docItems.length && A.langOf(docItems) === l) rebuild(); } }); });
   var lastBook = store.get(KEY + 'last', '');
   loadDoc('Welcome — tap the word to start', DEMO);
-  (function () {
+  // ?read=<link> opens a web page straight away (handy for a bookmarklet or a shared link).
+  var readParam = null;
+  try { readParam = new URLSearchParams(location.search).get('read'); } catch (x) {}
+  if (readParam) setTimeout(function () { openUrl(readParam); }, 0);
+  if (!readParam) (function () {
     var last = lastBook;
     // Through openFromLibrary, so a copy made by an older version is re-read first (e.g. to add images).
     if (last) A.lib.get(last).then(function (rec) { if (rec && rec.md && doc.title.indexOf('Welcome') === 0) openFromLibrary(rec.id); });

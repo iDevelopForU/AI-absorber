@@ -997,10 +997,11 @@
   function onFeed(ev) {
     var st;
     if (doc.libId && ev.type !== 'hello' && !(live.st && live.st.alive())) {
+      // You're reading a book: keep the answer waiting, and say so on the Live badge until you switch.
       feedHold.push(ev);
-      if (feedHold.length === 1) notice('New output from your AI tools.', 15000, { label: 'Switch to live feed', fn: function () {
-        savePos(); doc.libId = ''; var h = feedHold; feedHold = []; h.forEach(onFeed);
-      } });
+      var waiting = feedHold.filter(function (e) { return e.type === 'message' || e.type === 'start'; }).length;
+      showHeld(waiting);
+      if (waiting === 1 && (ev.type === 'message' || ev.type === 'start')) notice('New answer from ' + (ev.title || 'your AI tools') + '.', 30000, { label: 'Read it now', fn: switchToFeed });
       return;
     }
     if (ev.type === 'hello') { setLive(true); return; }
@@ -1026,6 +1027,16 @@
       delete live.titles[ev.id];
     }
   }
+  function switchToFeed() {
+    savePos(); doc.libId = ''; var h = feedHold; feedHold = []; showHeld(0); h.forEach(onFeed);
+  }
+  function showHeld(n) {
+    var pill = $('livePill');
+    pill.classList.toggle('held', n > 0);
+    pill.textContent = n > 0 ? 'Live · ' + n + ' new' : (pill.classList.contains('off') ? 'Reconnecting' : 'Live');
+    pill.title = n > 0 ? 'Tap to read the new answers' : live.url;
+  }
+  $('livePill').addEventListener('click', function () { if (feedHold.length) switchToFeed(); });
   function setLive(on) {
     var pill = $('livePill');
     pill.hidden = !live.es;

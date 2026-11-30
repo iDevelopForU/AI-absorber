@@ -221,3 +221,4 @@ body.pip .flowrows{font-size:clamp(16px,4vw,24px)}
 /* Read a web page */
 .urlrow{display:flex;gap:8px;margin-top:6px}
 .urlrow input{flex:1;min-width:0}
+.livepill.held{cursor:pointer;background:#ffb020;color:#0b0b0b;animation:gazepulse 1.6s ease-in-out infinite}

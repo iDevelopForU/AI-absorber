@@ -142,6 +142,7 @@
       return;
     }
     this.show();
+    if (!this.playing) return;   // something paused while this word was shown (e.g. a study check)
     if (it.t === 'b' && this.blockMode === 'hold') {
       this.playing = false; this.atBlock = true; this.emit();
       return;
@@ -151,7 +152,7 @@
     if (!this.chained || this.due == null || Math.abs(now - this.due) > 250) this.due = now;
     this.chained = false;
     this.due += this.delay(it, this.items[this.i - 1]);
-    this.timer = setTimeout(function () { self.i++; self.chained = true; self.tick(); }, Math.max(0, this.due - performance.now()));
+    this.timer = setTimeout(function () { if (!self.playing) return; self.i++; self.chained = true; self.tick(); }, Math.max(0, this.due - performance.now()));
   };
 
   R.play = function () {

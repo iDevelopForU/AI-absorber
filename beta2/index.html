@@ -160,6 +160,9 @@
   <p class="sub">Your average speed stays at the wpm you set; only how it's spread across words and sentences changes.</p>
   <label class="check"><input type="checkbox" id="gaze"> Pause when I look away (uses the camera)</label>
   <p class="sub">The camera turns on only while you read. Face and eye tracking runs on this device; no video is saved or sent. Glances and blinks don't count. Look back and reading resumes from the start of the sentence.</p>
+  <label class="field">When you look back, start from
+    <select id="gazeBack"><option value="0">The start of the sentence</option><option value="2">About 2 seconds earlier</option><option value="3">About 3 seconds earlier</option><option value="5">About 5 seconds earlier</option><option value="8">About 8 seconds earlier</option></select>
+  </label>
   <div class="row"><button type="button" class="btn" id="gazeCal">Calibrate where I look (12 s)</button> <button type="button" class="btn" id="gazeForget" hidden>Forget calibration</button></div>
   <p class="sub" id="gazeCalState"></p>
   <label class="check"><input type="checkbox" id="gazeShow"> Show where I'm looking (for testing; needs calibration)</label>

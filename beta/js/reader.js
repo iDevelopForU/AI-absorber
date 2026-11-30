@@ -181,6 +181,19 @@
     return j;
   };
 
+  /*
+   * Back by about `ms` of reading time from where you are, then to the start of that
+   * sentence if it's only a little further back. Used after you look away.
+   */
+  R.rewindBy = function (ms) {
+    var it = this.items, j = this.cur, t = 0;
+    if (j <= 0) return 0;
+    while (j > 0 && t < ms) { j--; t += this.delay(it[j], it[j - 1]); }
+    var k = j, extra = 0;
+    while (k > 0 && it[k - 1].s === it[j].s && extra < 1500) { k--; extra += this.delay(it[k], it[k - 1]); }
+    return (k === 0 || it[k - 1].s !== it[j].s) ? k : j;
+  };
+
   R.seek = function (j) {
     clearTimeout(this.timer);
     this.atBlock = false; this.waiting = false; this.userPaused = false;

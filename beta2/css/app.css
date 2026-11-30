@@ -208,9 +208,9 @@ html,body{overflow-x:hidden}
   mask-image:linear-gradient(to bottom,transparent 0,#000 22%,#000 70%,transparent 94%)}
 .flow[hidden]{display:none}
 .flowrows{position:absolute;inset:0;font:500 clamp(18px,2.3vw,26px)/1 Inter,system-ui,sans-serif;will-change:transform}
-.frow{position:absolute;white-space:pre;color:color-mix(in srgb,var(--stageInk) 36%,transparent);will-change:transform}
+.frow{position:absolute;white-space:pre;color:var(--stageInk);will-change:transform}
+.frow>span{transition:opacity .14s linear}
 .frow.head{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700}
-.frow.cur{color:color-mix(in srgb,var(--stageInk) 68%,transparent)}
 .frow .on{color:#fff;font-weight:700}
 .frow .on .fp{color:var(--mint)}
 .frow.cur .on{text-shadow:0 0 1px rgba(255,255,255,.2)}
@@ -228,6 +228,6 @@ body.pip .flowrows{font-size:clamp(16px,4vw,24px)}
 .headtag{position:absolute;left:50%;top:16%;transform:translateX(-50%);font:600 11px/1 Inter,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#ffd166;display:flex;align-items:center;gap:8px;white-space:nowrap;z-index:2;animation:titlein .3s ease-out}
 .headtag::before,.headtag::after{content:"";width:22px;height:2px;border-radius:1px;background:#ffd166;opacity:.7}
 .headtag[hidden]{display:none}
-.frow.head{color:color-mix(in srgb,#ffd166 45%,transparent)}
-.frow.head.cur{color:color-mix(in srgb,#ffd166 80%,transparent)}
+.frow.head{color:#ffd166}
 .frow.head .on{color:#ffd166}
+.rangerow{display:flex;align-items:center;gap:10px;margin-top:6px}.rangerow input{flex:1}.rangerow small{opacity:.6}

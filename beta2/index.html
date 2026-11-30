@@ -137,6 +137,15 @@
   <label class="field">Show
     <select id="chunks"><option value="1">Short phrases (up to 2 words at a time)</option><option value="0">One word at a time</option><option value="flow">Moving text (the line slides past the focus point)</option></select>
   </label>
+  <div id="flowOpts">
+  <label class="field">Surrounding text (moving text)
+    <span class="row rangerow"><small>clear</small><input type="range" id="flowDim" min="0" max="100" step="5"><small>faint</small></span>
+  </label>
+  <label class="field">When a line ends
+    <select id="flowChange"><option value="fade">Fade in the lines around it (calm)</option><option value="instant">Switch instantly</option><option value="slide">Slide the page up</option></select>
+  </label>
+  <label class="check"><input type="checkbox" id="flowBlur"> Soft blur on the other lines</label>
+  </div>
   <label class="field">Word timing
     <select id="adaptive"><option value="1">Adaptive: rare words, names and numbers get more time</option><option value="0">Even</option></select>
   </label>

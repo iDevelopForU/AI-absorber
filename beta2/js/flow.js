@@ -16,7 +16,10 @@
     stage.appendChild(el);
     this.items = []; this.paras = null; this.cache = {};
     this.lineKey = null; this.curSpan = null; this.measure = null; this.lastW = 0;
+    // dim: 0 (surrounding text clear) .. 1 (faint); blur: soften other lines; change: 'fade' | 'slide' | 'instant'
+    this.opt = { dim: 0.5, blur: false, change: 'fade' };
   };
+  A.Flow.prototype.setOptions = function (o) { for (var k in o) this.opt[k] = o[k]; this.lineKey = null; };
   var F = A.Flow.prototype;
 
   /* New document: index its paragraphs (words only, headings included). */
@@ -87,6 +90,7 @@
     d.style.top = Math.round(g.h / 2 + (k - cur) * g.lh - g.lh / 2) + 'px';
     d.style.height = g.lh + 'px'; d.style.lineHeight = g.lh + 'px';
     d.style.left = g.colLeft + 'px';
+    d.dataset.k = k - cur;
     if (r.gap) return d;
     var self = this;
     r.idx.forEach(function (i, n) {
@@ -114,12 +118,26 @@
       this.rows.replaceChildren(frag);
       this.curRow = this.rows.children[win.cur];
       this.curSpan = null;
-      // The next line rises into place (only when moving forward to the next line).
+      // Moving on to the next line: slide the page up, fade the other lines in, or just switch.
       var forward = prev && !wasHidden && this.lastWi != null && wi > this.lastWi;
-      this.rows.style.transition = 'none';
-      this.rows.style.transform = forward ? 'translateY(' + g.lh + 'px)' : 'none';
-      if (forward) { void this.rows.offsetWidth; this.rows.style.transition = 'transform ' + Math.round(slide * 1.4) + 'ms ease-out'; this.rows.style.transform = 'none'; }
+      this.rows.style.transition = 'none'; this.rows.style.transform = 'none';
+      if (forward && this.opt.change === 'slide') {
+        this.rows.style.transform = 'translateY(' + g.lh + 'px)';
+        void this.rows.offsetWidth; this.rows.style.transition = 'transform ' + Math.round(slide * 1.4) + 'ms ease-out'; this.rows.style.transform = 'none';
+      } else if (forward && this.opt.change === 'fade') {
+        // The line you read appears at once; only the lines around it fade in.
+        var others = Array.prototype.filter.call(this.rows.children, function (r) { return !r.classList.contains('cur'); });
+        others.forEach(function (r) { r.style.transition = 'none'; r.style.opacity = '0'; });
+        void this.rows.offsetWidth;
+        others.forEach(function (r) { r.style.transition = 'opacity 220ms ease-out'; r.style.opacity = ''; });
+      }
       this.curRow.style.transition = 'none';
+      // Where each word sits in its row (for dimming by distance from the focus point).
+      Array.prototype.forEach.call(this.rows.querySelectorAll('.frow > span'), function (sp) { sp._cx = sp.offsetLeft + sp.offsetWidth / 2; });
+      var blur = this.opt.blur;
+      Array.prototype.forEach.call(this.rows.children, function (r) {
+        r.style.filter = blur && !r.classList.contains('cur') ? 'blur(' + (0.5 + 0.35 * Math.abs(+r.dataset.k || 0)).toFixed(2) + 'px)' : '';
+      });
     } else {
       this.curRow.style.transition = 'transform ' + Math.round(slide) + 'ms ease-out';
     }
@@ -137,6 +155,26 @@
     this.curSpan = span;
     // Slide the line so the focus letter sits on the focus point.
     var px = p.offsetLeft + p.offsetWidth / 2;   // the row is the offset parent of every span in it
-    this.curRow.style.transform = 'translateX(' + Math.round(g.focusX - g.colLeft - px) + 'px)';
+    var shift = Math.round(g.focusX - g.colLeft - px);
+    this.curRow.style.transform = 'translateX(' + shift + 'px)';
+    this.dimAll(g, shift, wi);
+  };
+  /*
+   * A spotlight on the focus point: words fade with distance from it, along the line and
+   * across lines. Words already read fade a little more than the ones still to come.
+   */
+  F.dimAll = function (g, shift, wi) {
+    var d = Math.max(0, Math.min(1, this.opt.dim)), half = Math.max(120, g.w / 2);
+    Array.prototype.forEach.call(this.rows.children, function (row) {
+      var k = +row.dataset.k || 0, cur = k === 0, x0 = g.colLeft + (cur ? shift : 0);
+      Array.prototype.forEach.call(row.children, function (sp) {
+        if (sp.className === 'on') { sp.style.opacity = ''; return; }
+        var i = +sp.dataset.i, dx = Math.min(1.4, Math.abs(x0 + (sp._cx || 0) - g.focusX) / half), a;
+        if (cur) a = (0.82 - 0.4 * d) - (0.2 + 0.2 * d) * dx;
+        else a = ((0.55 - 0.38 * d) - 0.07 * (Math.abs(k) - 1)) * (1 - (0.25 + 0.45 * d) * Math.min(1, dx));
+        if (i < wi) a *= 1 - 0.35 * d;   // already read
+        sp.style.opacity = Math.max(0.08, Math.min(0.95, a)).toFixed(2);
+      });
+    });
   };
 })(window.Absorber = window.Absorber || {});

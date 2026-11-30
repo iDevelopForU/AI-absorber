@@ -15,7 +15,7 @@
   var DEF = { provider: 'anthropic', base: BASES.anthropic, model: 'claude-sonnet-5-5', key: '', remember: false,
     shape: true, blockMode: 'hold', rewind: true, wpm: 450, size: 'm',
     bridge: 'http://127.0.0.1:7717', bridgeOn: false, autoplayFeed: true, ocr: 'auto',
-    chunks: true, flow: false, adaptive: true, importance: 'basic', aiSummary: true, gaze: false, gazeShow: false };
+    chunks: true, flow: false, flowDim: 50, flowChange: 'fade', flowBlur: false, adaptive: true, importance: 'basic', aiSummary: true, gaze: false, gazeShow: false };
   var S = Object.assign({}, DEF, store.get(KEY + 'settings', {}));
   // v0.3 raised the default speed from 350 to 450 wpm; move people who never changed it.
   if (!S.v3) { if (S.wpm === 350) S.wpm = 450; S.v3 = true; }
@@ -109,6 +109,10 @@
   }
   var anchor = A.ANCHOR.en;
   var flow = new A.Flow(stage);
+  function flowOptions() {
+    flow.setOptions({ dim: S.flowDim / 100, change: S.flowChange, blur: S.flowBlur });
+    $('flowOpts').hidden = !S.flow;
+  }
   function flowOff() { flow.hide(); stage.classList.remove('flowmode'); }
   if (window.ResizeObserver) { var wordRO = new ResizeObserver(function () { A.fitWord(wordEl, anchor); }); wordRO.observe(stage); }
   /* Images: img:N refers to the current document's stored images; web addresses load directly. */
@@ -1085,7 +1089,8 @@
     $('remember').checked = S.remember; $('shape').checked = S.shape; $('blockMode').value = S.blockMode;
     $('rewind').checked = S.rewind; $('size').value = S.size;
     $('bridge').value = S.bridge; $('autoplayFeed').checked = S.autoplayFeed; $('ocr').value = S.ocr;
-    $('chunks').value = S.flow ? 'flow' : S.chunks ? '1' : '0'; $('adaptive').value = S.adaptive ? '1' : '0';
+    $('chunks').value = S.flow ? 'flow' : S.chunks ? '1' : '0';
+    $('flowDim').value = S.flowDim; $('flowChange').value = S.flowChange; $('flowBlur').checked = S.flowBlur; flowOptions(); $('adaptive').value = S.adaptive ? '1' : '0';
     $('importance').value = S.importance; $('aiSummary').checked = S.aiSummary; $('gaze').checked = S.gaze; $('gazeShow').checked = S.gazeShow; calStatus();
     stage.classList.remove('size-s', 'size-m', 'size-l'); stage.classList.add('size-' + S.size);
     $('wpmOut').textContent = S.wpm;
@@ -1109,8 +1114,12 @@
   /* Beta: absorb settings */
   $('chunks').addEventListener('change', function () {
     S.flow = this.value === 'flow'; if (!S.flow) S.chunks = this.value === '1';
-    saveSettings(); rebuild(); if (!S.flow) flowOff(); reader.show();
+    saveSettings(); rebuild(); if (!S.flow) flowOff(); flowOptions(); reader.show();
   });
+  // Tune the moving text while it plays: changes show on the next word.
+  $('flowDim').addEventListener('input', function () { S.flowDim = +this.value; saveSettings(); flowOptions(); reader.show(); });
+  $('flowChange').addEventListener('change', function () { S.flowChange = this.value; saveSettings(); flowOptions(); });
+  $('flowBlur').addEventListener('change', function () { S.flowBlur = this.checked; saveSettings(); flowOptions(); reader.show(); });
   $('gazeCal').addEventListener('click', calibrate);
   $('gazeForget').addEventListener('click', function () {
     gazeCal = null; store.set(KEY + 'gazeCal', null); if (gaze) gaze.setModel(null); calStatus();

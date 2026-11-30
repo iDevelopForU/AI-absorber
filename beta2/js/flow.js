@@ -141,7 +141,8 @@
         r.style.filter = px > 0.05 && !r.classList.contains('cur') ? 'blur(' + px.toFixed(2) + 'px)' : '';
       });
     } else {
-      this.curRow.style.transition = 'transform ' + Math.round(slide) + 'ms ease-out';
+      // Words replace each other at the focus point: the line jumps, it doesn't glide.
+      this.curRow.style.transition = 'none';
     }
     this.lastWi = wi;
     // Mark the current word, with its focus letter.

@@ -209,7 +209,7 @@ html,body{overflow-x:hidden}
 .flow[hidden]{display:none}
 .flowrows{position:absolute;inset:0;font:500 clamp(18px,2.3vw,26px)/1 Inter,system-ui,sans-serif;will-change:transform}
 .frow{position:absolute;white-space:pre;color:var(--stageInk);will-change:transform}
-.frow>span{transition:opacity .14s linear}
+.frow>span{transition:none}
 .frow.head{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700}
 .frow .on{color:#fff;font-weight:700}
 .frow .on .fp{color:var(--mint)}

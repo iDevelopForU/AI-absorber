@@ -2,7 +2,7 @@
 name: speed-read
 description: This skill should be used when the user asks to "speed-read this", "absorb this", "send this to AI Absorber", "read this in the speed reader", or wants an answer delivered word by word. It writes RSVP-friendly text and delivers it through the speed_read tool, the AI Absorber bridge, or the web app.
 metadata:
-  version: "0.7.0"
+  version: "0.7.1"
 ---
 
 # Speed-read answers with AI Absorber

@@ -1,6 +1,6 @@
 {
   "name": "ai-absorber",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Speed-read AI answers in the AI Absorber reader: a speed-read skill plus the speed_read tool, which shows answers word by word with code and tables whole.",
   "author": {
     "name": "iDevelopForU",

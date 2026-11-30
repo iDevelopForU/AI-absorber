@@ -2,7 +2,10 @@
   "mcpServers": {
     "ai-absorber": {
       "command": "node",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/server/server.mjs"]
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server/server.mjs"],
+      "env": {
+        "PATH": "${PATH:-/usr/bin:/bin}:/opt/homebrew/bin:/usr/local/bin"
+      }
     }
   }
 }

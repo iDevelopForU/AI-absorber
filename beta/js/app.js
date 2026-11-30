@@ -154,8 +154,17 @@
   function onShow(it, i) {
     summaryOpen = false;
     lastShown = it;
-    if (!it) { blockEl.hidden = true; wordEl.hidden = false; stage.classList.remove('blockmode'); setWord(''); return; }
-    if (it.t === 'w') {
+    if (!it) { $('titleCard').hidden = true; stage.classList.remove('titlemode'); blockEl.hidden = true; wordEl.hidden = false; stage.classList.remove('blockmode'); setWord(''); return; }
+    var tc = $('titleCard');
+    tc.hidden = !(it.t === 'w' && it.title);
+    stage.classList.toggle('titlemode', !tc.hidden);
+    if (it.t === 'w' && it.title) {
+      // New chapter or section: show the whole heading, marked as a fresh start.
+      blockEl.hidden = true; wordEl.hidden = true; stage.classList.remove('blockmode');
+      tc.querySelector('.tlabel').textContent = it.h <= 1 ? 'New chapter' : it.h === 2 ? 'New section' : 'New topic';
+      tc.querySelector('.ttext').textContent = it.w;
+      tc.classList.remove('in'); void tc.offsetWidth; tc.classList.add('in');
+    } else if (it.t === 'w') {
       blockEl.hidden = true; wordEl.hidden = false; stage.classList.remove('blockmode');
       setWord(it.w, it.h);
     } else {
@@ -217,6 +226,7 @@
     // On the stage, before reading starts.
     if (reader.playing) return;
     summaryOpen = true;
+    $('titleCard').hidden = true; stage.classList.remove('titlemode');
     wordEl.hidden = true; blockEl.hidden = false; stage.classList.add('blockmode');
     blockKind.textContent = 'What\u2019s ahead · AI summary';
     blockBody.replaceChildren(ul.cloneNode(true));

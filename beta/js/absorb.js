@@ -141,6 +141,14 @@
     while (i < items.length) {
       it = items[i];
       if (it.t !== 'w') { units.push(Object.assign({}, it, { i0: i, i1: i })); i++; continue; }
+      // A heading is shown whole, as a title card, with a moment to take it in.
+      if (it.h) {
+        var e = i, ht = it.w, hm = 0;
+        while (items[e + 1] && items[e + 1].t === 'w' && items[e + 1].h && items[e + 1].p === it.p) { e++; ht += ' ' + items[e].w; }
+        for (var q = i; q <= e; q++) hm += f[q].base * (f[q].ff / norm);
+        units.push({ t: 'w', title: true, w: ht, h: it.h, p: it.p, s: it.s, o: it.o, n: it.n, i0: i, i1: e, m: hm + 5, imp: 2 });
+        i = e + 1; continue;
+      }
       var j = i, text = it.w, content = isFunc(it.w) ? 0 : 1;
       if (opt.chunks && !complex(it)) {
         while (true) {
@@ -182,8 +190,13 @@
     // Keep the average at the speed you set: pauses at commas, full stops and new
     // paragraphs, and longer looks at rare words, are paid for by quicker common words.
     var total = 0, count = 0;
-    units.forEach(function (u) { if (u.t === 'w') { total += u.m; count += u.i1 - u.i0 + 1; } });
-    if (total > 0) { var k = count / total; units.forEach(function (u) { if (u.t === 'w') u.m *= k; }); }
+    // Title cards keep their own time, like code and images.
+    units.forEach(function (u) { if (u.t === 'w' && !u.title) { total += u.m; count += u.i1 - u.i0 + 1; } });
+    if (total > 0) {
+      var k = count / total;
+      // ...but never flash a word too fast to see.
+      units.forEach(function (u) { if (u.t === 'w' && !u.title) u.m = Math.max(u.m * k, 0.6 * (u.i1 - u.i0 + 1)); });
+    }
     return units;
   };
 

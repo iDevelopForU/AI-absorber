@@ -82,7 +82,20 @@
       pitch: asinDeg((f.ny - base.ny) / NOSE_DEPTH) + eyePitch
     };
   };
-  function vec(f) { return [1, f.h, f.v, f.gH || 0, f.gV || 0, f.nx, f.ny, f.fx, f.fy, f.size]; }
+  /*
+   * Model inputs. Head turn is turned into an angle and added to the eye angle, so turning
+   * your head while your eyes stay on one spot cancels out by itself; the model then only
+   * learns small corrections. (Before, head numbers that hardly moved during calibration
+   * got huge weights, and any head movement threw the point off the screen.)
+   */
+  function vec(f) {
+    var headYaw = asinDeg(f.nx / NOSE_DEPTH), headPitch = asinDeg((f.ny - 0.5) / NOSE_DEPTH);
+    var eyeYaw = asinDeg(f.h / EYE_TRAVEL) * 0.5 + (f.gH || 0) * 20, eyePitch = asinDeg(f.v / EYE_TRAVEL) * 0.5 - (f.gV || 0) * 20;
+    return [1, headYaw + eyeYaw, headPitch + eyePitch, eyeYaw, eyePitch, f.fx, f.fy, f.size];
+  }
+  // Smallest spread each input is scaled by, so an input that barely moved while
+  // calibrating can't be blown up: degrees, degrees, degrees, degrees, frame share, frame share, size.
+  var FLOOR = [1, 4, 4, 3, 3, 0.05, 0.05, 0.02];
 
   /* Ridge regression from eye/head measurements to a screen point. */
   /* Drop samples taken mid-glance: far from the typical eye position for their dot. */
@@ -92,7 +105,7 @@
     var out = [];
     Object.keys(by).forEach(function (k) {
       var g = by[k];
-      if (g.length < 5 || k === 'tap') { out = out.concat(g); return; }
+      if (g.length < 5 || k === 'tap' || g[0].move) { out = out.concat(g); return; }   // head-movement samples vary on purpose
       function med(a) { a = a.slice().sort(function (x, y) { return x - y; }); return a[a.length >> 1]; }
       var mh = med(g.map(function (s) { return s.f.h; })), mv = med(g.map(function (s) { return s.f.v; }));
       var dev = g.map(function (s) { return Math.hypot(s.f.h - mh, s.f.v - mv); }), md = med(dev) || 1e-6;
@@ -110,7 +123,7 @@
       var m = 0, q = 0;
       X.forEach(function (x) { m += x[j]; }); m /= X.length;
       X.forEach(function (x) { q += (x[j] - m) * (x[j] - m); });
-      mean[j] = j === 0 ? 0 : m; sd[j] = j === 0 ? 1 : (Math.sqrt(q / X.length) || 1);
+      mean[j] = j === 0 ? 0 : m; sd[j] = j === 0 ? 1 : Math.max(FLOOR[j] || 1e-3, Math.sqrt(q / X.length));
     }
     var Z = X.map(function (x) { return x.map(function (v, j) { return (v - mean[j]) / sd[j]; }); });
     function solve(ys) {

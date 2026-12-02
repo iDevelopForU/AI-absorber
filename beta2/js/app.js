@@ -447,31 +447,37 @@
     // 9 dots to learn from, then 4 more to measure the real accuracy.
     var spots = [[.5, .5], [.08, .1], [.92, .1], [.92, .9], [.08, .9], [.5, .1], [.92, .5], [.5, .9], [.08, .5]];
     var checks = [[.3, .3], [.7, .3], [.7, .7], [.3, .7]];
+    // Then: eyes on one dot while you move your head, so head movement stops throwing the point off.
+    var moves = [[.5, .5], [.25, .7], [.75, .3]];
     var samples = [], seen = 0, oldInterval = g.interval;
     (g.running ? Promise.resolve() : g.start()).then(function () {
       g.interval = 33;   // look ~30 times a second while calibrating
       msg.textContent = 'Sit as you normally read. Keep your head still and look at the centre of each dot until it disappears.';
       return new Promise(function (r) { setTimeout(r, 1800); });
     }).then(function () {
-      var all = spots.concat(checks), i = 0;
+      var all = spots.concat(moves.map(function (m) { return m.concat('move'); }), checks), i = 0;
       msg.textContent = '';
       return new Promise(function (done) {
         function next() {
           if (cancelled || i >= all.length) return done();
           var sp = all[i], x = sp[0] * innerWidth, y = sp[1] * innerHeight, t0 = performance.now(), id = i;
+          var move = sp[2] === 'move', isCheck = i >= spots.length + moves.length, dur = move ? 4500 : 1600;
           dotEl.hidden = false; dotEl.style.left = x + 'px'; dotEl.style.top = y + 'px';
           dotEl.classList.remove('go'); void dotEl.offsetWidth; dotEl.classList.add('go');
-          if (i === spots.length) msg.textContent = 'Nearly done: a few more to check the accuracy.';
+          dotEl.classList.toggle('move', move);
+          if (move) msg.textContent = 'Keep your eyes on the dot and slowly move your head: left, right, up, down.';
+          else if (isCheck) msg.textContent = 'Nearly done: a few more to check the accuracy. Move naturally.';
+          else msg.textContent = '';
           var o = winOffset(window);
           gazeCollect = function (j) {
             var f = j.raw || j.f;
             if (f && j.state !== 'closed') seen++;
             var t = performance.now() - t0;
             // Skip the first 0.65 s while your eyes find the dot.
-            if (t > 650 && t < 1550 && f && j.state !== 'closed') samples.push({ f: f, x: x + o.x, y: y + o.y, pt: id, check: id >= spots.length });
+            if (t > 650 && t < dur - 50 && f && j.state !== 'closed') samples.push({ f: f, x: x + o.x, y: y + o.y, pt: id, check: isCheck, move: move });
           };
           i++;
-          setTimeout(next, 1600);
+          setTimeout(next, dur);
         }
         next();
       });
@@ -493,7 +499,7 @@
         err += Math.hypot(cx - s0.x, cy - s0.y); n++;
       });
       gazeCal = null;
-      var c = saveCal(samples.map(function (s) { return { f: s.f, x: s.x, y: s.y, pt: s.pt }; }));
+      var c = saveCal(samples.map(function (s) { return { f: s.f, x: s.x, y: s.y, pt: s.pt, move: s.move }; }));
       if (!c) { end('Calibration didn’t work. Try again.'); return; }
       c.err = Math.round(n ? err / n : (m && m.err) || 200); store.set(KEY + 'gazeCal', c);
       if (gaze) gaze.setModel(c.model, c.err);

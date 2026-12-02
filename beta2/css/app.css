@@ -253,3 +253,4 @@ body.pip .flowrows{font-size:clamp(16px,4vw,24px)}
 .studybtns button:not(.mint){background:transparent;color:#ccc;border:1px solid #3a3a3a}
 .studyq .opt{justify-content:flex-start;text-align:left}
 .gazeseen::after{content:attr(data-why);position:absolute;top:48px;left:50%;transform:translateX(-50%);white-space:nowrap;font:600 11px/1 Inter,system-ui,sans-serif;color:#ffb020;text-shadow:0 1px 2px #000}
+.caldot.move.go{animation:none;transform:scale(1.1);box-shadow:0 0 0 10px rgba(34,227,107,.25)}

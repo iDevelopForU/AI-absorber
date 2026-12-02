@@ -329,6 +329,7 @@
     if (gaze) return gaze;
     gaze = new A.Gaze({
       model: gazeCal ? gazeCal.model : null,
+      err: gazeCal ? gazeCal.err : null,
       target: gazeTarget,
       onFrame: gazeFrame,
       onStatus: function (st) {
@@ -387,9 +388,15 @@
     return { x: (w.screenX || 0) + Math.max(0, (w.outerWidth - w.innerWidth) / 2),
              y: (w.screenY || 0) + Math.max(0, w.outerHeight - w.innerHeight) };
   }
+  /*
+   * What counts as "looking": the reader box when the calibration is accurate enough to
+   * tell, otherwise the whole screen (so a rough calibration doesn't pause you wrongly).
+   */
   function gazeTarget() {
     var w = stage.ownerDocument.defaultView || window, r = stage.getBoundingClientRect(), o = winOffset(w);
-    return { left: r.left + o.x, right: r.right + o.x, top: r.top + o.y, bottom: r.bottom + o.y };
+    var err = gazeCal ? gazeCal.err : 0;
+    if (err && err > 0.45 * Math.min(r.width, r.height)) return { name: 'screen', rect: { left: 0, top: 0, right: screen.width, bottom: screen.height } };
+    return { name: 'reader', rect: { left: r.left + o.x, right: r.right + o.x, top: r.top + o.y, bottom: r.bottom + o.y } };
   }
   function gazeFrame(j) {
     if (gazeCollect) gazeCollect(j);
@@ -400,20 +407,23 @@
     gazeSeen = gazeSeen ? { x: gazeSeen.x + (x - gazeSeen.x) * 0.35, y: gazeSeen.y + (y - gazeSeen.y) * 0.35 } : { x: x, y: y };
     dotEl.hidden = false;
     dotEl.classList.toggle('off', j.state !== 'look');
+    dotEl.dataset.why = j.state === 'look' ? '' : (j.why || j.state);
     dotEl.style.transform = 'translate(' + Math.round(gazeSeen.x) + 'px,' + Math.round(gazeSeen.y) + 'px)';
   }
   function calStatus() {
     $('gazeCalState').textContent = gazeCal
-      ? 'Calibrated: about ' + gazeCal.err + ' px. Reading pauses when your eyes leave the reader.'
+      ? 'Calibrated: about ' + gazeCal.err + ' px (' + calQuality(gazeCal.err) + '). ' +
+        (gazeTarget().name === 'reader' ? 'Reading pauses when your eyes leave the reader.' : 'Reading pauses when you look off the screen (not precise enough to watch the reader box).')
       : 'Not calibrated: reading pauses when you look off the screen.';
     $('gazeForget').hidden = !gazeCal;
   }
+  function calQuality(e) { return e <= 110 ? 'good' : e <= 200 ? 'fair' : 'rough'; }
   function saveCal(samples) {
     var model = A.gazeFit(samples);
     if (!model) return null;
     gazeCal = { model: model, err: gazeCal && gazeCal.err || model.err, samples: samples, sw: screen.width, sh: screen.height, at: Date.now() };
     store.set(KEY + 'gazeCal', gazeCal);
-    if (gaze) gaze.setModel(model);
+    if (gaze) gaze.setModel(model, gazeCal.err);
     return gazeCal;
   }
   /* Look at 9 dots, about 1.3 seconds each. */
@@ -434,53 +444,64 @@
     }
     ov.querySelector('.calstop').addEventListener('click', function () { cancelled = true; end(); });
     try { if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {}); } catch (e) {}
+    // 9 dots to learn from, then 4 more to measure the real accuracy.
     var spots = [[.5, .5], [.08, .1], [.92, .1], [.92, .9], [.08, .9], [.5, .1], [.92, .5], [.5, .9], [.08, .5]];
-    var samples = [], seen = 0;
+    var checks = [[.3, .3], [.7, .3], [.7, .7], [.3, .7]];
+    var samples = [], seen = 0, oldInterval = g.interval;
     (g.running ? Promise.resolve() : g.start()).then(function () {
-      msg.textContent = 'Keep your head still and look at each dot until it disappears.';
-      return new Promise(function (r) { setTimeout(r, 1200); });
+      g.interval = 33;   // look ~30 times a second while calibrating
+      msg.textContent = 'Sit as you normally read. Keep your head still and look at the centre of each dot until it disappears.';
+      return new Promise(function (r) { setTimeout(r, 1800); });
     }).then(function () {
-      var i = 0;
+      var all = spots.concat(checks), i = 0;
+      msg.textContent = '';
       return new Promise(function (done) {
         function next() {
-          if (cancelled) return done();
-          if (i >= spots.length) return done();
-          var sp = spots[i], x = sp[0] * innerWidth, y = sp[1] * innerHeight, t0 = performance.now(), id = i;
+          if (cancelled || i >= all.length) return done();
+          var sp = all[i], x = sp[0] * innerWidth, y = sp[1] * innerHeight, t0 = performance.now(), id = i;
           dotEl.hidden = false; dotEl.style.left = x + 'px'; dotEl.style.top = y + 'px';
           dotEl.classList.remove('go'); void dotEl.offsetWidth; dotEl.classList.add('go');
+          if (i === spots.length) msg.textContent = 'Nearly done: a few more to check the accuracy.';
           var o = winOffset(window);
           gazeCollect = function (j) {
-            if (j.f && j.state !== 'closed') seen++;
+            var f = j.raw || j.f;
+            if (f && j.state !== 'closed') seen++;
             var t = performance.now() - t0;
-            if (t > 500 && j.f && j.state !== 'closed') samples.push({ f: j.f, x: x + o.x, y: y + o.y, pt: id });
+            // Skip the first 0.65 s while your eyes find the dot.
+            if (t > 650 && t < 1550 && f && j.state !== 'closed') samples.push({ f: f, x: x + o.x, y: y + o.y, pt: id, check: id >= spots.length });
           };
           i++;
-          setTimeout(next, 1300);
+          setTimeout(next, 1600);
         }
         next();
       });
     }).then(function () {
+      g.interval = oldInterval;
       if (cancelled) return;
-      var pts = {}; samples.forEach(function (s) { pts[s.pt] = 1; });
-      if (Object.keys(pts).length < 6 || samples.length < 20) {
+      var train = samples.filter(function (s) { return !s.check; }), test = samples.filter(function (s) { return s.check; });
+      var pts = {}; train.forEach(function (s) { pts[s.pt] = 1; });
+      if (Object.keys(pts).length < 6 || train.length < 40) {
         end(seen ? 'Couldn’t see your eyes clearly enough. Try more light on your face, and keep your head still.' : 'Couldn’t see your face. Check the camera and the light, then try again.', 9000);
         return;
       }
-      // Honest accuracy: predict each dot from a model trained on the other dots.
-      var err = 0, n = 0;
-      Object.keys(pts).forEach(function (k) {
-        var m = A.gazeFit(samples.filter(function (s) { return String(s.pt) !== k; }));
-        if (!m) return;
-        samples.filter(function (s) { return String(s.pt) === k; }).forEach(function (s) {
-          var p = A.gazePoint(m, s.f); err += Math.hypot(p.x - s.x, p.y - s.y); n++;
-        });
+      // Real accuracy: dots the model never saw.
+      var m = A.gazeFit(train), err = 0, n = 0, byPt = {};
+      test.forEach(function (s) { var p = A.gazePoint(m, s.f); (byPt[s.pt] = byPt[s.pt] || []).push(p); });
+      Object.keys(byPt).forEach(function (k) {
+        var ps = byPt[k], cx = 0, cy = 0, s0 = test.filter(function (t) { return String(t.pt) === k; })[0];
+        ps.forEach(function (p) { cx += p.x; cy += p.y; }); cx /= ps.length; cy /= ps.length;
+        err += Math.hypot(cx - s0.x, cy - s0.y); n++;
       });
       gazeCal = null;
-      var c = saveCal(samples);
+      var c = saveCal(samples.map(function (s) { return { f: s.f, x: s.x, y: s.y, pt: s.pt }; }));
       if (!c) { end('Calibration didn’t work. Try again.'); return; }
-      c.err = Math.round(err / Math.max(1, n)); store.set(KEY + 'gazeCal', c);
+      c.err = Math.round(n ? err / n : (m && m.err) || 200); store.set(KEY + 'gazeCal', c);
+      if (gaze) gaze.setModel(c.model, c.err);
       if (!S.gaze) { S.gaze = true; saveSettings(); $('gaze').checked = true; gazeDot(); }
-      end('Calibrated: about ' + c.err + ' px. Turn on “Show where I’m looking” in settings to check it.', 9000);
+      var q = calQuality(c.err);
+      end('Calibrated: about ' + c.err + ' px (' + q + '). ' + (q === 'rough'
+        ? 'Reading will pause only when you look off the screen. For better accuracy: light on your face, arm’s length from the screen, head still.'
+        : 'Turn on “Show where I’m looking” in settings to check it.'), 12000);
     }).catch(function (e) { end('Couldn’t use the camera (' + (e && e.message || e) + ').', 9000); });
   }
   /* You usually look at what you tap: each tap fine-tunes the calibration. */

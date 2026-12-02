@@ -58,6 +58,10 @@
   };
 
   /* Rank of a word in the loaded lists (0 = most common); 30000 if not there or not loaded. */
+  // Extra time on the first word of a sentence / paragraph, in words at your speed
+  // (at 450 wpm: about 0.1 s and 0.25 s).
+  var SENT_LEAD = 0.75, PARA_LEAD = 1.9;
+
   A.freqRank = function (w) {
     var best = 30000;
     Object.keys(FREQ).forEach(function (l) { var r = FREQ[l].get(w); if (r != null && r < best) best = r; });
@@ -190,11 +194,22 @@
     // paragraphs, and longer looks at rare words, are paid for by quicker common words.
     var total = 0, count = 0;
     // Title cards keep their own time, like code and images.
+    // A fixed moment at the start of each sentence, a little more for a new paragraph.
+    // It's part of your speed budget: the rest of the words share the difference.
+    var extra = 0;
+    units.forEach(function (u) {
+      u.lead = 0;
+      if (u.t !== 'w' || u.title || u.h) return;
+      var w = items[u.i0], pw = items[u.i0 - 1];
+      if (!pw || pw.t !== 'w' || pw.p !== w.p) u.lead = PARA_LEAD;
+      else if (pw.s !== w.s) u.lead = SENT_LEAD;
+      extra += u.lead;
+    });
     units.forEach(function (u) { if (u.t === 'w' && !u.title) { total += u.m; count += u.i1 - u.i0 + 1; } });
     if (total > 0) {
-      var k = count / total;
+      var k = Math.max(0.5, count - extra) / total;
       // ...but never flash a word too fast to see.
-      units.forEach(function (u) { if (u.t === 'w' && !u.title) u.m = Math.max(u.m * k, 0.6 * (u.i1 - u.i0 + 1)); });
+      units.forEach(function (u) { if (u.t === 'w' && !u.title) u.m = Math.max(u.m * k, 0.6 * (u.i1 - u.i0 + 1)) + u.lead; });
     }
     // A short breath after a heading, before the new chapter starts (not taken from your speed).
     units.forEach(function (u, n) {

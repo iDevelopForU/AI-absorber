@@ -150,3 +150,9 @@ figure.img figcaption{font-size:13px;color:var(--muted);text-align:center}
 .betapill{display:inline-flex;align-items:center;margin-left:6px;padding:3px 8px;border-radius:99px;background:#ffb020;color:#0b0b0b;font:600 12px/1 Inter,sans-serif;vertical-align:middle}
 #channelNote a{color:inherit;font-weight:600}
 pre code{padding:0;background:none;border-radius:0;font:inherit}
+
+/* About (also what search engines read) */
+.about{flex:none;padding:4px 16px 6px;font-size:12px;line-height:1.5;color:#8a8a8a;text-align:center}
+.about summary{cursor:pointer;list-style:none}.about summary::-webkit-details-marker{display:none}
+.about p{max-width:760px;margin:6px auto 4px;text-align:left}
+.about a{color:inherit}

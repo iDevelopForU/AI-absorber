@@ -65,6 +65,7 @@
   // "...because..."): readers pause at clause boundaries, and RSVP studies found these
   // pauses make it easier to follow (Castelhano & Muter 2001).
   var CLAUSE_LEAD = 0.4;
+  var KEY_LEAD = 1.1;   // about 0.15 s more at 450 wpm (a key term shows for roughly twice as long)
   var CLAUSE = {
     en: 'that which who whom whose because although though while whereas when whenever if unless since until but where after before once'.split(' '),
     ru: 'что который которая которое которые которого которой которых которым которыми котором чтобы потому поскольку хотя когда если пока но а где после прежде'.split(' ')
@@ -213,6 +214,7 @@
     // A fixed moment at the start of each sentence, a little more for a new paragraph.
     // It's part of your speed budget: the rest of the words share the difference.
     var extra = 0;
+    markKeys(units, items, lang);
     units.forEach(function (u) {
       u.lead = 0;
       if (u.t !== 'w' || u.title || u.h) return;
@@ -220,6 +222,8 @@
       if (!pw || pw.t !== 'w' || pw.p !== w.p) u.lead = PARA_LEAD;
       else if (pw.s !== w.s) u.lead = SENT_LEAD;
       else if (!/[,;:—–-]$/.test(pw.w) && clauseStart(items, u.i0, lang)) u.lead = CLAUSE_LEAD;
+      // Key terms carry the meaning and look different: give the brain time to take them in.
+      if (u.key) u.lead += KEY_LEAD;
       extra += u.lead;
     });
     units.forEach(function (u) { if (u.t === 'w' && !u.title) { total += u.m; count += u.i1 - u.i0 + 1; } });
@@ -233,7 +237,6 @@
       var nx = units[n + 1];
       if (u.t === 'w' && u.h && !u.title && (!nx || !nx.h)) u.m += 3;
     });
-    markKeys(units, items, lang);
     return units;
   };
 

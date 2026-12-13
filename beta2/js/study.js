@@ -35,11 +35,11 @@
   };
 
   /* Plain text of a part, one sentence per line (capped for the AI). */
-  A.studyText = function (items, sec, cap) {
+  A.studyText = function (items, sec, cap, noHeads) {
     var lines = [], cur = [], s = null, chars = 0;
     for (var i = sec.i0; i <= sec.i1 && chars < (cap || 12000); i++) {
       var it = items[i];
-      if (it.t !== 'w') continue;
+      if (it.t !== 'w' || (noHeads && it.h)) continue;
       if (it.s !== s && cur.length) { lines.push(cur.join(' ')); chars += lines[lines.length - 1].length; cur = []; }
       s = it.s; cur.push(it.w);
     }
@@ -106,7 +106,7 @@
     return s / Math.sqrt(Math.max(4, w.length)) + (w.length < 6 || w.length > 40 ? -2 : 0);
   }
   A.studyCheckLocal = function (items, sec) {
-    var lines = A.studyText(items, sec, 20000);
+    var lines = A.studyText(items, sec, 20000, true);   // headings make poor questions
     var ranked = lines.map(function (l, i) { return { l: l, i: i, s: score(l) }; }).sort(function (a, b) { return b.s - a.s; });
     var seenL = {};
     ranked = ranked.filter(function (x) { var k = x.l.toLowerCase(); if (seenL[k]) return false; seenL[k] = 1; return true; });

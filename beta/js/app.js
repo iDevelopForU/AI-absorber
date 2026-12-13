@@ -15,7 +15,7 @@
   var DEF = { provider: 'anthropic', base: BASES.anthropic, model: 'claude-sonnet-5-5', key: '', remember: false,
     shape: true, blockMode: 'hold', rewind: true, wpm: 450, size: 'm',
     bridge: 'http://127.0.0.1:7717', bridgeOn: false, autoplayFeed: true, ocr: 'auto',
-    chunks: true, adaptive: true, importance: 'basic', aiSummary: true, gaze: false, gazeShow: false, gazeBack: 3 };
+    chunks: true, adaptive: true, importance: 'basic', aiSummary: true, gaze: false, gazeShow: false, gazeBack: 3, keys: true, peek: true };
   var S = Object.assign({}, DEF, store.get(KEY + 'settings', {}));
   // v0.3 raised the default speed from 350 to 450 wpm; move people who never changed it.
   if (!S.v3) { if (S.wpm === 350) S.wpm = 450; S.v3 = true; }
@@ -99,8 +99,9 @@
   function paintThen(fn) { requestAnimationFrame(function () { setTimeout(fn, 0); }); }
 
   /* ---------- rendering ---------- */
-  function setWord(w, h) {
+  function setWord(w, h, key) {
     var pv = A.pivot(w || '');
+    wordEl.classList.toggle('key', !!key && !h && S.keys);
     wl.textContent = pv.c.slice(0, pv.k).join('');
     wp.textContent = pv.c[pv.k] || '';
     wr.textContent = pv.c.slice(pv.k + 1).join('');
@@ -166,7 +167,8 @@
       tc.classList.remove('in'); void tc.offsetWidth; tc.classList.add('in');
     } else if (it.t === 'w') {
       blockEl.hidden = true; wordEl.hidden = false; stage.classList.remove('blockmode');
-      setWord(it.w, it.h);
+      setWord(it.w, it.h, it.key);
+      updatePeek();
     } else {
       wordEl.hidden = true; blockEl.hidden = false; stage.classList.add('blockmode');
       blockKind.textContent = it.kind === 'image' ? 'Image' + (it.alt ? ' · ' + it.alt : '') : it.kind === 'code'
@@ -281,6 +283,7 @@
 
   function onState(r) {
     gazeState(r);
+    updatePeek();
     document.body.classList.toggle('playing', r.playing || r.waiting);
     leftEl.classList.toggle('playing', r.playing || r.waiting);
     $('play').setAttribute('aria-label', r.playing || r.waiting ? 'Pause' : 'Play');
@@ -475,6 +478,38 @@
     saveCal(calib.concat(taps));
   }
   document.addEventListener('pointerdown', learnFromTap, true);
+
+  /* ---------- paused: the whole sentence, so your eyes can go back over it ---------- */
+  // Readers re-read 10-15% of the time, and RSVP takes that away; comprehension suffers
+  // when they can't (Schotter, Tran & Rayner 2014). When you pause, the sentence is there.
+  var peekEl = null;
+  function updatePeek() {
+    var it = units[reader.cur];
+    var show = S.peek && !reader.playing && !reader.waiting && it && it.t === 'w' && !it.title &&
+      !(S.flow) && !summaryOpen && !doc.streaming;
+    if (!show) { if (peekEl) peekEl.hidden = true; return; }
+    if (!peekEl) {
+      peekEl = document.createElement('div'); peekEl.className = 'peek'; peekEl.id = 'peek';
+      stage.appendChild(peekEl);
+      peekEl.addEventListener('click', function (e) {
+        var t = e.target.closest('[data-i]'); if (!t) return;
+        e.stopPropagation(); reader.seek(A.unitOf(units, +t.dataset.i)); savePos();
+      });
+    }
+    var i0 = it.i0 != null ? it.i0 : reader.cur, i1 = it.i1 != null ? it.i1 : i0, s = docItems[i0].s, a = i0, b = i1;
+    while (a > 0 && docItems[a - 1].t === 'w' && docItems[a - 1].s === s) a--;
+    while (b < docItems.length - 1 && docItems[b + 1].t === 'w' && docItems[b + 1].s === s) b++;
+    if (b - a > 60) { a = Math.max(a, i0 - 30); b = Math.min(b, i1 + 30); }
+    var f = document.createDocumentFragment();
+    for (var k = a; k <= b; k++) {
+      if (k > a) f.appendChild(document.createTextNode(' '));
+      var sp = document.createElement('span'); sp.textContent = docItems[k].w; sp.dataset.i = k;
+      if (k >= i0 && k <= i1) sp.className = 'on';
+      f.appendChild(sp);
+    }
+    peekEl.replaceChildren(f);
+    peekEl.hidden = false;
+  }
 
   /* ---------- go to a page ---------- */
   // PDFs use their real pages; other texts use pages of about 300 words, like a printed book.
@@ -1095,7 +1130,7 @@
     $('rewind').checked = S.rewind; $('size').value = S.size;
     $('bridge').value = S.bridge; $('autoplayFeed').checked = S.autoplayFeed; $('ocr').value = S.ocr;
     $('chunks').value = S.chunks ? '1' : '0'; $('adaptive').value = S.adaptive ? '1' : '0';
-    $('importance').value = S.importance; $('aiSummary').checked = S.aiSummary; $('gaze').checked = S.gaze; $('gazeBack').value = String(S.gazeBack); $('gazeShow').checked = S.gazeShow; calStatus();
+    $('importance').value = S.importance; $('aiSummary').checked = S.aiSummary; $('keys').checked = S.keys; $('peek').checked = S.peek; $('gaze').checked = S.gaze; $('gazeBack').value = String(S.gazeBack); $('gazeShow').checked = S.gazeShow; calStatus();
     stage.classList.remove('size-s', 'size-m', 'size-l'); stage.classList.add('size-' + S.size);
     $('wpmOut').textContent = S.wpm;
   }
@@ -1117,6 +1152,8 @@
 
   /* Beta: absorb settings */
   $('chunks').addEventListener('change', function () { S.chunks = this.value === '1'; saveSettings(); rebuild(); });
+  $('keys').addEventListener('change', function () { S.keys = this.checked; saveSettings(); reader.show(); });
+  $('peek').addEventListener('change', function () { S.peek = this.checked; saveSettings(); updatePeek(); });
   $('gazeBack').addEventListener('change', function () { S.gazeBack = +this.value; saveSettings(); });
   $('gazeCal').addEventListener('click', calibrate);
   $('gazeForget').addEventListener('click', function () {

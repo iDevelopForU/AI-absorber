@@ -15,7 +15,7 @@
   var DEF = { provider: 'anthropic', base: BASES.anthropic, model: 'claude-sonnet-5-5', key: '', remember: false,
     shape: true, blockMode: 'hold', rewind: true, wpm: 450, size: 'm',
     bridge: 'http://127.0.0.1:7717', bridgeOn: false, autoplayFeed: true, ocr: 'auto',
-    chunks: true, flow: false, flowDim: 75, flowChange: 'fade', flowBlur: false, adaptive: true, importance: 'basic', aiSummary: true, gaze: false, gazeShow: false, gazeBack: 3, study: false, studySpeed: true };
+    chunks: true, flow: false, flowDim: 75, flowChange: 'fade', flowBlur: false, adaptive: true, importance: 'basic', aiSummary: true, gaze: false, gazeShow: false, gazeBack: 3, keys: true, peek: true, studyPre: true, studyRecall: true, study: false, studySpeed: true };
   var S = Object.assign({}, DEF, store.get(KEY + 'settings', {}));
   // v0.3 raised the default speed from 350 to 450 wpm; move people who never changed it.
   if (!S.v3) { if (S.wpm === 350) S.wpm = 450; S.v3 = true; }
@@ -99,8 +99,9 @@
   function paintThen(fn) { requestAnimationFrame(function () { setTimeout(fn, 0); }); }
 
   /* ---------- rendering ---------- */
-  function setWord(w, h) {
+  function setWord(w, h, key) {
     var pv = A.pivot(w || '');
+    wordEl.classList.toggle('key', !!key && !h && S.keys);
     wl.textContent = pv.c.slice(0, pv.k).join('');
     wp.textContent = pv.c[pv.k] || '';
     wr.textContent = pv.c.slice(pv.k + 1).join('');
@@ -183,9 +184,11 @@
       blockEl.hidden = true; wordEl.hidden = true; stage.classList.remove('blockmode'); stage.classList.add('flowmode');
       if (flow.items !== docItems || flow.n !== docItems.length) { flow.reset(docItems); flow.n = docItems.length; }
       flow.show(it.i0 != null ? it.i0 : i, reader.delay(it, units[i - 1]));
+      if (flow.curSpan) flow.curSpan.classList.toggle('key', !!(S.keys && it.key && !it.h));
     } else if (it.t === 'w') {
       blockEl.hidden = true; wordEl.hidden = false; stage.classList.remove('blockmode');
-      setWord(it.w, it.h);
+      setWord(it.w, it.h, it.key);
+      updatePeek();
     } else {
       wordEl.hidden = true; blockEl.hidden = false; stage.classList.add('blockmode');
       blockKind.textContent = it.kind === 'image' ? 'Image' + (it.alt ? ' · ' + it.alt : '') : it.kind === 'code'
@@ -300,6 +303,7 @@
 
   function onState(r) {
     gazeState(r);
+    updatePeek();
     if (S.study && r.ended) studyEnd();
     document.body.classList.toggle('playing', r.playing || r.waiting);
     leftEl.classList.toggle('playing', r.playing || r.waiting);
@@ -592,6 +596,7 @@
     note.textContent = (local.outline ? 'What’s in it:' : 'It opens with:') + ' ' + study.secs.length + ' part' + (study.secs.length > 1 ? 's' : '') + ', with a short check after each.';
     ui.body.appendChild(note);
     var ul = list(ui.body, local.points);
+    if (study.secs[0]) studyPreq(study.secs[0], ui.body);
     var go = btn(ui.btns, 'Start reading', 'mint', function () { studyClose(); reader.seek(reader.cur); reader.play(); });
     btn(ui.btns, 'Skip the checks', '', function () { study.secs = []; studyClose(); reader.seek(reader.cur); reader.play(); });
     setTimeout(function () { go.focus(); }, 50);
@@ -615,12 +620,24 @@
     function show(d) {
       if (shown || !study.card || !wait.isConnected) return; shown = true;
       wait.remove();
-      if (d.recap && d.recap.length) {
-        var h = document.createElement('p'); h.className = 'studynote'; h.textContent = 'Recap'; ui.body.appendChild(h);
-        list(ui.body, d.recap);
-      }
+      // 1. Recall first: putting it in your own words is itself practice (free recall,
+      //    self-explanation). 2. Then the questions. 3. Then the recap, to check yourself.
+      if (S.studyRecall) {
+        var box = document.createElement('div'); box.className = 'studyrecall';
+        var lab = document.createElement('p'); lab.className = 'q'; lab.textContent = 'In a sentence or two, what was this part about? (Just for you, nothing is saved.)';
+        var ta = document.createElement('textarea'); ta.rows = 3; ta.placeholder = 'Type, or just think it through…';
+        box.appendChild(lab); box.appendChild(ta); ui.body.appendChild(box);
+        skip.remove();
+        btn(ui.btns, 'Next', 'mint', function () { ta.readOnly = true; ui.btns.textContent = ''; questions(d); });
+        btn(ui.btns, atEnd ? 'Done' : 'Skip the check', '', function () { studyClose(); if (!atEnd) { reader.seek(reader.cur); reader.play(); } });
+        setTimeout(function () { ta.focus(); }, 50);
+      } else questions(d);
+    }
+    function questions(d) {
+      ui.btns.textContent = '';
       var qs = d.questions || [], right = 0, answered = 0;
-      if (!qs.length) { skip.textContent = atEnd ? 'Done' : 'Continue'; skip.className = 'mint'; skip.focus(); return; }
+      if (!qs.length) { finish(d, 0, 0); return; }
+      btn(ui.btns, atEnd ? 'Done' : 'Skip', '', function () { studyClose(); if (!atEnd) { reader.seek(reader.cur); reader.play(); } });
       qs.forEach(function (q, qi) {
         var box = document.createElement('div'); box.className = 'studyq';
         var p = document.createElement('p'); p.className = 'q'; p.textContent = (qi + 1) + '. ' + q.q; box.appendChild(p);
@@ -632,25 +649,87 @@
             Array.prototype.forEach.call(opts.children, function (b, bi) { b.disabled = true; if (bi === q.answer) b.classList.add('right'); });
             if (!ok) this.classList.add('wrong');
             if (q.why) { var w = document.createElement('p'); w.className = 'why'; w.textContent = q.why; box.appendChild(w); }
-            if (answered === qs.length) finish();
+            if (answered === qs.length) finish(d, right, qs.length);
           });
         });
         ui.body.appendChild(box);
       });
-      function finish() {
-        var before = S.wpm, after = S.studySpeed ? A.studySpeed(before, right, qs.length) : before;
-        if (after !== before) setWpm(after);
-        var r = document.createElement('p'); r.className = 'studyresult';
-        r.textContent = right + ' of ' + qs.length + ' right' + (after > before ? ' · speed up to ' + after + ' wpm' : after < before ? ' · speed down to ' + after + ' wpm' : '');
-        ui.body.appendChild(r);
-        ui.btns.textContent = '';
-        var c = btn(ui.btns, atEnd ? 'Done' : 'Continue', 'mint', function () { studyClose(); if (!atEnd) { reader.seek(reader.cur); reader.play(); } });
-        btn(ui.btns, 'Re-read this part', '', function () {
-          studyClose(); study.done[sec.n] = false; reader.seek(A.unitOf(units, sec.i0)); reader.play();
-        });
-        c.focus(); r.scrollIntoView({ block: 'nearest' });
-      }
+      var first = ui.body.querySelector('.studyq'); if (first) first.scrollIntoView({ block: 'nearest' });
     }
+    function finish(d, right, total) {
+      var before = S.wpm, after = S.studySpeed && total ? A.studySpeed(before, right, total) : before;
+      if (after !== before) setWpm(after);
+      var r = null;
+      if (total) {
+        r = document.createElement('p'); r.className = 'studyresult';
+        r.textContent = right + ' of ' + total + ' right' + (after > before ? ' · speed up to ' + after + ' wpm' : after < before ? ' · speed down to ' + after + ' wpm' : '');
+        ui.body.appendChild(r);
+      }
+      if (d.recap && d.recap.length) {
+        var h = document.createElement('p'); h.className = 'studynote'; h.textContent = 'Recap'; ui.body.appendChild(h);
+        list(ui.body, d.recap);
+      }
+      var next = !atEnd && study.secs[sec.n + 1];
+      if (next) studyPreq(next, ui.body);
+      ui.btns.textContent = '';
+      var c = btn(ui.btns, atEnd ? 'Done' : 'Continue', 'mint', function () { studyClose(); if (!atEnd) { reader.seek(reader.cur); reader.play(); } });
+      btn(ui.btns, 'Re-read this part', '', function () {
+        studyClose(); study.done[sec.n] = false; reader.seek(A.unitOf(units, sec.i0)); reader.play();
+      });
+      c.focus(); (r || c).scrollIntoView({ block: 'nearest' });
+    }
+  }
+  /*
+   * Questions first: before a part, show what it will answer (without the answers).
+   * Guessing or just reading questions beforehand improves memory for what follows
+   * (prequestion effect; AI-written prequestions worked as well as human ones, Pan et al. 2025).
+   */
+  function studyPreq(sec, parent) {
+    if (!S.studyPre) return;
+    var box = document.createElement('div'); box.className = 'studypre';
+    var h = document.createElement('p'); h.className = 'studynote'; h.textContent = 'Next, look out for:'; box.appendChild(h);
+    var ul = document.createElement('ul'); ul.className = 'studypoints loading'; box.appendChild(ul);
+    var li = document.createElement('li'); li.textContent = 'Preparing questions…'; ul.appendChild(li);
+    parent.appendChild(box);
+    studyFetch(sec).then(function (d) {
+      if (!box.isConnected) return;
+      var qs = (d.questions || []).slice(0, 2).map(function (q) { return q.q.replace(/^Fill the gap: /, ''); });
+      if (!qs.length) { box.remove(); return; }
+      ul.classList.remove('loading'); ul.textContent = '';
+      qs.forEach(function (q) { var x = document.createElement('li'); x.textContent = q; ul.appendChild(x); });
+    });
+  }
+
+  /* ---------- paused: the whole sentence, so your eyes can go back over it ---------- */
+  // Readers re-read 10-15% of the time, and RSVP takes that away; comprehension suffers
+  // when they can't (Schotter, Tran & Rayner 2014). When you pause, the sentence is there.
+  var peekEl = null;
+  function updatePeek() {
+    var it = units[reader.cur];
+    var show = S.peek && !reader.playing && !reader.waiting && it && it.t === 'w' && !it.title &&
+      !(S.flow) && !summaryOpen && !doc.streaming;
+    if (!show) { if (peekEl) peekEl.hidden = true; return; }
+    if (!peekEl) {
+      peekEl = document.createElement('div'); peekEl.className = 'peek'; peekEl.id = 'peek';
+      stage.appendChild(peekEl);
+      peekEl.addEventListener('click', function (e) {
+        var t = e.target.closest('[data-i]'); if (!t) return;
+        e.stopPropagation(); reader.seek(A.unitOf(units, +t.dataset.i)); savePos();
+      });
+    }
+    var i0 = it.i0 != null ? it.i0 : reader.cur, i1 = it.i1 != null ? it.i1 : i0, s = docItems[i0].s, a = i0, b = i1;
+    while (a > 0 && docItems[a - 1].t === 'w' && docItems[a - 1].s === s) a--;
+    while (b < docItems.length - 1 && docItems[b + 1].t === 'w' && docItems[b + 1].s === s) b++;
+    if (b - a > 60) { a = Math.max(a, i0 - 30); b = Math.min(b, i1 + 30); }
+    var f = document.createDocumentFragment();
+    for (var k = a; k <= b; k++) {
+      if (k > a) f.appendChild(document.createTextNode(' '));
+      var sp = document.createElement('span'); sp.textContent = docItems[k].w; sp.dataset.i = k;
+      if (k >= i0 && k <= i1) sp.className = 'on';
+      f.appendChild(sp);
+    }
+    peekEl.replaceChildren(f);
+    peekEl.hidden = false;
   }
 
   /* ---------- go to a page ---------- */
@@ -1327,7 +1406,7 @@
     $('bridge').value = S.bridge; $('autoplayFeed').checked = S.autoplayFeed; $('ocr').value = S.ocr;
     $('chunks').value = S.flow ? 'flow' : S.chunks ? '1' : '0';
     $('flowDim').value = S.flowDim; $('flowChange').value = S.flowChange; $('flowBlur').checked = S.flowBlur; flowOptions(); $('adaptive').value = S.adaptive ? '1' : '0';
-    $('importance').value = S.importance; $('aiSummary').checked = S.aiSummary; $('study').checked = S.study; $('studySpeed').checked = S.studySpeed; $('gaze').checked = S.gaze; $('gazeBack').value = String(S.gazeBack); $('gazeShow').checked = S.gazeShow; calStatus();
+    $('importance').value = S.importance; $('aiSummary').checked = S.aiSummary; $('study').checked = S.study; $('studyPre').checked = S.studyPre; $('studyRecall').checked = S.studyRecall; $('studySpeed').checked = S.studySpeed; $('keys').checked = S.keys; $('peek').checked = S.peek; $('gaze').checked = S.gaze; $('gazeBack').value = String(S.gazeBack); $('gazeShow').checked = S.gazeShow; calStatus();
     stage.classList.remove('size-s', 'size-m', 'size-l'); stage.classList.add('size-' + S.size);
     $('wpmOut').textContent = S.wpm;
   }
@@ -1358,6 +1437,10 @@
   $('flowBlur').addEventListener('change', function () { S.flowBlur = this.checked; saveSettings(); flowOptions(); reader.show(); });
   $('study').addEventListener('change', function () { S.study = this.checked; saveSettings(); if (S.study) { closeSheets(); studySetup(); } else { studyClose(); study.secs = []; } });
   $('studySpeed').addEventListener('change', function () { S.studySpeed = this.checked; saveSettings(); });
+  $('studyPre').addEventListener('change', function () { S.studyPre = this.checked; saveSettings(); });
+  $('studyRecall').addEventListener('change', function () { S.studyRecall = this.checked; saveSettings(); });
+  $('keys').addEventListener('change', function () { S.keys = this.checked; saveSettings(); reader.show(); });
+  $('peek').addEventListener('change', function () { S.peek = this.checked; saveSettings(); updatePeek(); });
   $('gazeBack').addEventListener('change', function () { S.gazeBack = +this.value; saveSettings(); });
   $('gazeCal').addEventListener('click', calibrate);
   $('gazeForget').addEventListener('click', function () {

@@ -33,6 +33,9 @@ Beta has an orange **Beta** badge and Beta 2 a violet **Beta 2** badge. Each has
 **In Beta now** (Settings → *Absorb faster*):
 
 - **Short phrases**: up to 2 words at a time (about 13 characters), split at punctuation. Long or rare words always appear on their own. Small words like "the" or "в" go with the word they belong to, numbers like "40 000" stay whole, and the green focus letter always lands on a letter.
+- **Pauses where meaning settles**: a short extra moment at the start of each sentence, a little more for a new paragraph, and a smaller one where a new clause starts ("…the report *that*…", "…*because*…"). Your average speed stays at the wpm you set.
+- **Key terms in colour**: numbers, names and rare words appear in light blue, at most one per sentence and about one word in twelve.
+- **Whole sentence when paused**: pause and the full sentence appears under the word so your eyes can go back over it; tap any word to jump to it.
 - **Adaptive word timing**: common words go faster; rare words, names and numbers get more time. This is based on the top 30,000 English and Russian words from [wordfreq](https://github.com/rspeer/wordfreq) (CC BY-SA 4.0). Your average speed still matches the wpm you set.
 - **Pacing by importance**: slower on key sentences (numbers, negations, decisions, the first sentence of a paragraph, headings), faster through filler ("for example", "в общем").
   - **Basic** works on the device.

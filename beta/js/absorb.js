@@ -57,6 +57,25 @@
     return LOADING[lang];
   };
 
+  /* Rank of a word in the loaded lists (0 = most common); 30000 if not there or not loaded. */
+  // Extra time on the first word of a sentence / paragraph, in words at your speed
+  // (at 450 wpm: about 0.1 s and 0.25 s).
+  var SENT_LEAD = 0.75, PARA_LEAD = 1.9;
+  // A smaller moment where a new clause starts without a comma ("...the report that...",
+  // "...because..."): readers pause at clause boundaries, and RSVP studies found these
+  // pauses make it easier to follow (Castelhano & Muter 2001).
+  var CLAUSE_LEAD = 0.4;
+  var CLAUSE = {
+    en: 'that which who whom whose because although though while whereas when whenever if unless since until but where after before once'.split(' '),
+    ru: 'что который которая которое которые которого которой которых которым которыми котором чтобы потому поскольку хотя когда если пока но а где после прежде'.split(' ')
+  };
+
+  A.freqRank = function (w) {
+    var best = 30000;
+    Object.keys(FREQ).forEach(function (l) { var r = FREQ[l].get(w); if (r != null && r < best) best = r; });
+    return best;
+  };
+
   function core(w) { return w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''); }
 
   /* Frequency factor for one word (before normalisation). */
@@ -191,14 +210,69 @@
     // paragraphs, and longer looks at rare words, are paid for by quicker common words.
     var total = 0, count = 0;
     // Title cards keep their own time, like code and images.
+    // A fixed moment at the start of each sentence, a little more for a new paragraph.
+    // It's part of your speed budget: the rest of the words share the difference.
+    var extra = 0;
+    units.forEach(function (u) {
+      u.lead = 0;
+      if (u.t !== 'w' || u.title || u.h) return;
+      var w = items[u.i0], pw = items[u.i0 - 1];
+      if (!pw || pw.t !== 'w' || pw.p !== w.p) u.lead = PARA_LEAD;
+      else if (pw.s !== w.s) u.lead = SENT_LEAD;
+      else if (!/[,;:—–-]$/.test(pw.w) && clauseStart(items, u.i0, lang)) u.lead = CLAUSE_LEAD;
+      extra += u.lead;
+    });
     units.forEach(function (u) { if (u.t === 'w' && !u.title) { total += u.m; count += u.i1 - u.i0 + 1; } });
     if (total > 0) {
-      var k = count / total;
+      var k = Math.max(0.5, count - extra) / total;
       // ...but never flash a word too fast to see.
-      units.forEach(function (u) { if (u.t === 'w' && !u.title) u.m = Math.max(u.m * k, 0.6 * (u.i1 - u.i0 + 1)); });
+      units.forEach(function (u) { if (u.t === 'w' && !u.title) u.m = Math.max(u.m * k, 0.6 * (u.i1 - u.i0 + 1)) + u.lead; });
     }
+    // A short breath after a heading, before the new chapter starts (not taken from your speed).
+    units.forEach(function (u, n) {
+      var nx = units[n + 1];
+      if (u.t === 'w' && u.h && !u.title && (!nx || !nx.h)) u.m += 3;
+    });
+    markKeys(units, items, lang);
     return units;
   };
+
+  /* A clause word, at least 4 words into its sentence. */
+  function clauseStart(items, i, lang) {
+    var w = core(items[i].w).toLowerCase(), list = CLAUSE[lang] || CLAUSE.en;
+    if (list.indexOf(w) < 0) return false;
+    var n = 0, s = items[i].s;
+    for (var j = i - 1; j >= 0 && n < 4; j--) { if (items[j].t !== 'w' || items[j].s !== s) break; n++; }
+    return n >= 4;
+  }
+
+  /*
+   * Key terms, shown in their own colour: numbers, names and rare content words.
+   * Cueing the important words helps memory and understanding (signaling; instructor
+   * highlighting g = 0.44 in Ponce et al.'s meta-analysis) as long as it stays sparse,
+   * so at most one per sentence and about one word in twelve.
+   */
+  function markKeys(units, items, lang) {
+    var best = {}, words = 0;
+    units.forEach(function (u, n) {
+      u.key = false;
+      if (u.t !== 'w' || u.title || u.h) return;
+      for (var i = u.i0; i <= u.i1; i++) {
+        var it = items[i], c = String(it.w).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''), lc = c.toLowerCase(), sc = 0;
+        words++;
+        if (c.length < 2 || (FUNC[lang] || FUNC.en).indexOf(lc) >= 0) continue;
+        var pw = items[i - 1], first = !pw || pw.t !== 'w' || pw.s !== it.s;
+        if (/\d/.test(c)) sc = 3;
+        else if (!first && /^\p{Lu}/u.test(c) && c !== c.toUpperCase()) sc = 2.5;            // a name
+        else if (c.length >= 4 && c === c.toUpperCase() && /\p{L}/u.test(c)) sc = 2.2;      // an acronym
+        else if (c.length >= 6 && FREQ[lang] && A.freqRank(lc) > 12000) sc = 1.5 + Math.min(1, (A.freqRank(lc) - 12000) / 18000);
+        if (CUES.key.test(it.w)) sc += 0.5;
+        if (sc > 0 && (!best[it.s] || sc > best[it.s].sc)) best[it.s] = { sc: sc, n: n };
+      }
+    });
+    var picks = Object.keys(best).map(function (k) { return best[k]; }).sort(function (a, b) { return b.sc - a.sc; });
+    picks.slice(0, Math.max(1, Math.round(words / 12))).forEach(function (p) { if (p.sc >= 1.5) units[p.n].key = true; });
+  }
 
   /* Index of the unit containing word item wi. */
   A.unitOf = function (units, wi) {

@@ -254,3 +254,12 @@ body.pip .flowrows{font-size:clamp(16px,4vw,24px)}
 .studyq .opt{justify-content:flex-start;text-align:left}
 .gazeseen::after{content:attr(data-why);position:absolute;top:48px;left:50%;transform:translateX(-50%);white-space:nowrap;font:600 11px/1 Inter,system-ui,sans-serif;color:#ffb020;text-shadow:0 1px 2px #000}
 .caldot.move.go{animation:none;transform:scale(1.1);box-shadow:0 0 0 10px rgba(34,227,107,.25)}
+
+/* Go to page */
+.left-time{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.gotopage{position:absolute;bottom:calc(100% + 8px);right:0;z-index:30;display:flex;align-items:center;gap:8px;background:var(--panel,#151515);border:1px solid #333;border-radius:12px;padding:8px 10px;box-shadow:0 8px 30px rgba(0,0,0,.4);white-space:nowrap}
+.gotopage input{width:5.5em;font-size:16px;padding:6px 8px}
+.gotopage .of{opacity:.7}
+.gotopage .x{background:transparent;border:0;color:inherit;opacity:.7;padding:4px 6px}
+.progress{position:relative}
+.gotopage{background:#151515;color:#eee}.gotopage input{background:#222;color:#fff;border:1px solid #444;border-radius:8px}

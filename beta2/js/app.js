@@ -198,8 +198,8 @@
     highlight(it.i0 != null ? it.i0 : i, it.i1 != null ? it.i1 : i, !reader.playing);
     scrub.value = i;
     maybeAnalyze(it);
-    var pg = doc.pages ? A.pageOf(doc.pages, it.o) : 0;
-    $('left').textContent = (pg ? 'p. ' + pg + '/' + doc.pages.length + ' · ' : '') + fmt(reader.msLeft());
+    var pi = pageInfo(it.i0 != null ? it.i0 : i);
+    $('left').textContent = (pi ? 'p. ' + pi.page + '/' + pi.total + ' · ' : '') + fmt(reader.msLeft());
     if (i % 25 === 0) savePos();
   }
 
@@ -653,6 +653,77 @@
     }
   }
 
+  /* ---------- go to a page ---------- */
+  // PDFs use their real pages; other texts use pages of about 300 words, like a printed book.
+  var WORDS_PER_PAGE = 300;
+  function wordList() {
+    if (doc._wl && doc._wl.items === docItems) return doc._wl.idx;
+    var idx = [];
+    for (var i = 0; i < docItems.length; i++) if (docItems[i].t === 'w') idx.push(i);
+    doc._wl = { items: docItems, idx: idx };
+    return idx;
+  }
+  function pageInfo(itemIndex) {
+    if (!docItems || !docItems.length || doc.streaming) return null;
+    if (doc.pages && doc.pages.length) {
+      var it = docItems[itemIndex] || docItems[0];
+      return { page: A.pageOf(doc.pages, it.o) || 1, total: doc.pages.length, real: true };
+    }
+    var wl = wordList();
+    if (wl.length < WORDS_PER_PAGE * 1.5) return null;
+    var lo = 0, hi = wl.length - 1;
+    while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (wl[mid] <= itemIndex) lo = mid; else hi = mid - 1; }
+    return { page: Math.floor(lo / WORDS_PER_PAGE) + 1, total: Math.ceil(wl.length / WORDS_PER_PAGE), real: false };
+  }
+  /* First word of page n (1-based) as an item index. */
+  function pageStart(n) {
+    if (doc.pages && doc.pages.length) {
+      var at = doc.pages[n - 1];
+      for (var i = 0; i < docItems.length; i++) if (docItems[i].o != null && docItems[i].o >= at) return i;
+      return docItems.length - 1;
+    }
+    var wl = wordList();
+    return wl[Math.min(wl.length - 1, (n - 1) * WORDS_PER_PAGE)];
+  }
+  function goToPage(n) {
+    var pi = pageInfo(units[reader.cur] && units[reader.cur].i0 != null ? units[reader.cur].i0 : reader.cur);
+    if (!pi) return;
+    n = Math.max(1, Math.min(pi.total, Math.round(n)));
+    var was = reader.playing;
+    reader.pause();
+    var at = pageStart(n);
+    if (!pi.real) {
+      // Made-up pages: start at the first sentence that begins on this page, not mid-sentence.
+      var end = n < pi.total ? pageStart(n + 1) : docItems.length;
+      for (var k = at; k < end; k++) {
+        var w = docItems[k], pw = docItems[k - 1];
+        if (w.t === 'w' && (!pw || pw.t !== 'w' || pw.s !== w.s)) { at = k; break; }
+      }
+    }
+    reader.seek(A.unitOf(units, at));
+    savePos();
+    notice('Page ' + n + ' of ' + pi.total + (pi.real ? '' : ' (about 300 words a page)') + '.', 3500);
+    if (was) reader.play();
+  }
+  function askPage() {
+    var pi = pageInfo(units[reader.cur] && units[reader.cur].i0 != null ? units[reader.cur].i0 : reader.cur);
+    if (!pi) { notice('This text is too short for pages.', 3000); return; }
+    var old = document.getElementById('gotoPage'); if (old) { old.remove(); return; }
+    var was = reader.playing; reader.pause();
+    var f = document.createElement('form'); f.id = 'gotoPage'; f.className = 'gotopage'; f.noValidate = true;
+    f.innerHTML = '<label>Go to page <input type="number" inputmode="numeric" min="1"> <span class="of"></span></label><button type="submit" class="mint">Go</button><button type="button" class="x" aria-label="Close">✕</button>';
+    var inp = f.querySelector('input');
+    inp.max = pi.total; inp.value = pi.page; f.querySelector('.of').textContent = 'of ' + pi.total;
+    function close(resume) { f.remove(); if (resume && was) reader.play(); }
+    f.addEventListener('submit', function (e) { e.preventDefault(); var n = parseInt(inp.value, 10); close(false); if (n) goToPage(n); if (was) reader.play(); });
+    f.querySelector('.x').addEventListener('click', function () { close(true); });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); close(true); } });
+    $('left').parentNode.appendChild(f);
+    setTimeout(function () { inp.focus(); inp.select(); }, 0);
+  }
+  $('left').addEventListener('click', askPage);
+  $('left').title = 'Go to page (G)';
+
   /* ---------- documents ---------- */
   /* Bookmark: library documents save a text anchor of the current word. */
   var lastSaved = -1;
@@ -723,8 +794,8 @@
     if (rec) {
       A.lib.patch(rec.id, { opened: Date.now(), words: items.length });
       if (start > 0) {
-        var pg = doc.pages ? A.pageOf(doc.pages, items[start].o) : 0;
-        notice('Back where you stopped' + (pg ? ': page ' + pg + ' of ' + doc.pages.length : '') + ', ' +
+        var pinf = pageInfo(start), pg = pinf ? pinf.page : 0;
+        notice('Back where you stopped' + (pg ? ': page ' + pg + ' of ' + pinf.total : '') + ', ' +
           Math.round(start / Math.max(1, items.length - 1) * 100) + '% through. Tap the word to continue.', 7000,
           { label: 'Start over', fn: function () { reader.seek(0); savePos(); } });
       }
@@ -1103,6 +1174,7 @@
     else if (k === 'ArrowRight') e.shiftKey ? reader.step(1) : reader.fwdSentence();
     else if (k === 'ArrowUp') setWpm(S.wpm + 25);
     else if (k === 'ArrowDown') setWpm(S.wpm - 25);
+    else if (k === 'g' || k === 'G') askPage();
     else if (k === 'Enter' && summaryOpen) { hideSummary(); reader.play(); }
     else if (k === 'Enter' && reader.atBlock) reader.play();
     else used = false;
